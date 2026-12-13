@@ -4,6 +4,9 @@ import { useState, useEffect } from 'react'
 import { Activity, Zap, Server, BrainCircuit, BarChart3, Loader2, type LucideIcon } from 'lucide-react'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 
+import { api } from '@/lib/api'
+import Readiness from '@/components/Readiness'
+
 export default function Dashboard() {
   const [metrics, setMetrics] = useState<Array<{ title: string; value: string; change: string; icon: LucideIcon; color: string }>>([])
   const [chartData, setChartData] = useState<Array<{ name: string; count: number }>>([])
@@ -13,16 +16,7 @@ export default function Dashboard() {
   useEffect(() => {
     const fetchAnalytics = async () => {
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-
-        const [summaryRes, distRes] = await Promise.all([
-          fetch(`${apiUrl}/api/v1/analytics/summary`, { credentials: 'include' }),
-          fetch(`${apiUrl}/api/v1/analytics/routing-distribution`, { credentials: 'include' })
-        ])
-
-        if (!summaryRes.ok || !distRes.ok) throw new Error('Analytics request failed')
-        const summaryData: { total_requests?: number; cache_hit_rate?: number; avg_latency_ms?: number; total_tokens?: number } = await summaryRes.json()
-        const distData: { distribution: Record<string, number> } = await distRes.json()
+        const [summaryData, distData] = await Promise.all([api.summary(), api.distribution()])
 
         setMetrics([
           {
@@ -109,10 +103,7 @@ export default function Dashboard() {
             Real-time routing analytics and model performance metrics.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto px-2.5 py-1 rounded-md bg-emerald-950/40 border border-emerald-800/50 text-emerald-400 text-xs font-medium">
-          <span className="w-1.5 h-1.5 rounded-sm bg-emerald-400" />
-          <span>System Operational</span>
-        </div>
+        <Readiness />
       </div>
 
       {/* Metrics Grid */}

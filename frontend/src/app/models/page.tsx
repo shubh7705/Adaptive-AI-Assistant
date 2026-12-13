@@ -5,15 +5,8 @@ import { useState, useEffect } from 'react'
 
 import PersonalModels from '@/components/PersonalModels'
 
-interface Model {
-  id: string
-  name: string
-  provider: string
-  cost_per_1k_tokens: number
-  supports_tools: boolean
-  supports_vision: boolean
-  is_active: boolean
-}
+import { api } from '@/lib/api'
+import type { ModelRegistryResponse as Model } from '@/lib/generated'
 
 export default function ModelsRegistry() {
   const [models, setModels] = useState<Model[]>([])
@@ -21,9 +14,7 @@ export default function ModelsRegistry() {
   const [fetchError, setFetchError] = useState<string | null>(null)
 
   const fetchModels = () => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-    fetch(`${apiUrl}/api/v1/registry`)
-      .then(res => res.json())
+    api.models()
       .then(data => {
         setModels(Array.isArray(data) ? data : [])
         setIsLoading(false)
@@ -107,7 +98,7 @@ export default function ModelsRegistry() {
                     <span>{model.name}</span>
                   </td>
                   <td className="px-5 py-3 capitalize text-zinc-300">{model.provider}</td>
-                  <td className="px-5 py-3 text-zinc-300">${model.cost_per_1k_tokens.toFixed(4)}</td>
+                  <td className="px-5 py-3 text-zinc-300">${(model.cost_per_1k_tokens ?? 0).toFixed(4)}</td>
                   <td className="px-5 py-3 text-center">
                     {model.supports_tools ? (
                       <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 mx-auto" />
