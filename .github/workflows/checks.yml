@@ -10,7 +10,7 @@ jobs:
       HF_HUB_OFFLINE: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --frozen --python 3.11
       - run: uvx ruff check backend
       - run: uvx mypy --ignore-missing-imports --follow-imports=skip backend/app/schemas backend/app/services/usage.py backend/app/services/browser_owner.py
