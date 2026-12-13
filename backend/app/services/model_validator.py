@@ -1,64 +1,33 @@
-import logging
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_openai import ChatOpenAI
-from app.config.settings import settings
+import asyncio
 
-logger = logging.getLogger(__name__)
+from app.services.provider_client import provider_client
 
-async def validate_model_active(model_name: str, provider: str) -> bool:
-    """
-    Validates if a model is accessible and active by sending a minimal test prompt
-    to the respective provider's API.
-    
-    Raises ValueError if validation fails or API keys are missing.
-    Returns True if the model successfully responds.
-    """
-    provider = provider.lower()
-    llm = None
-    
+
+class AvailabilityError(ValueError):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+async def validate_model_active(model_name: str, provider: str, api_key=None) -> bool:
     try:
-        if provider == "google":
-            if not settings.GOOGLE_API_KEY:
-                raise ValueError("GOOGLE_API_KEY is not configured.")
-            llm = ChatGoogleGenerativeAI(
-                model=model_name,
-                api_key=settings.GOOGLE_API_KEY,
-                max_tokens=5
-            )
-            
-        elif provider == "openrouter":
-            if not settings.OPENROUTER_API_KEY:
-                raise ValueError("OPENROUTER_API_KEY is not configured.")
-            llm = ChatOpenAI(
-                model=model_name,
-                api_key=settings.OPENROUTER_API_KEY,
-                base_url="https://openrouter.ai/api/v1",
-                max_tokens=5
-            )
-            
-        elif provider == "groq":
-            if not settings.GROQ_API_KEY:
-                raise ValueError("GROQ_API_KEY is not configured.")
-            llm = ChatOpenAI(
-                model=model_name,
-                api_key=settings.GROQ_API_KEY,
-                base_url="https://api.groq.com/openai/v1",
-                max_tokens=5
-            )
-            
-        else:
-            raise ValueError(f"Unsupported provider: {provider}")
-
-        # Send a minimal ping to verify model exists and API key is valid
-        logger.info(f"Validating model {model_name} on {provider}...")
-        response = await llm.ainvoke("Respond with 'ok'")
-        
-        if response and response.content:
-            logger.info(f"Model {model_name} validation successful.")
-            return True
-            
-        raise ValueError("Model returned empty response.")
-        
-    except Exception as e:
-        logger.error(f"Model validation failed for {model_name} ({provider}): {str(e)}")
-        raise ValueError(f"Failed to validate model. Ensure the model name is correct and active. Error: {str(e)}")
+        client = provider_client(model_name, provider, api_key=api_key, probe=True)
+        if client is None:
+            raise AvailabilityError(400, "No provider key is configured.")
+        reply = await asyncio.wait_for(client.ainvoke("Reply OK."), timeout=20)
+        if not reply.content:
+            raise AvailabilityError(502, "The model returned an empty response.")
+    except AvailabilityError:
+        raise
+    except Exception as exc:
+        status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+        if status in (401, 403):
+            raise AvailabilityError(403, "The provider rejected the key or denied model access.") from None
+        if status in (400, 404):
+            raise AvailabilityError(400, "Check the model ID and the API key for this provider.") from None
+        if status == 429:
+            raise AvailabilityError(429, "Provider quota or rate limit reached. Try again later.") from None
+        if isinstance(exc, TimeoutError):
+            raise AvailabilityError(504, "The availability check timed out.") from None
+        raise AvailabilityError(502, "The provider could not complete the availability check.") from None
+    return True

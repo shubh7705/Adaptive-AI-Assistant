@@ -10,5 +10,5 @@ $BackendDir = Resolve-Path (Join-Path $ScriptDir "..\backend")
 # Switch to the backend directory and run
 Push-Location $BackendDir
 $env:PYTHONPATH="."
-uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
 Pop-Location

@@ -1,69 +1,35 @@
 import json
-import asyncio
 from typing import AsyncGenerator
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
-from app.config.settings import settings
 from app.memory.redis_store import RedisMemoryStore
 
-from langchain_openai import ChatOpenAI
+from app.services.provider_client import provider_client
 
 class StreamingService:
     """
     Handles streaming generation of tokens from LLMs back to the FastAPI client.
     """
-    def __init__(self, model_name: str, provider: str):
+    def __init__(self, model_name: str, provider: str, *, personal_key=None):
         self.model_name = model_name
         self.provider = provider.lower()
         self.memory_store = RedisMemoryStore()
         
-        if self.provider == "google":
-            self.api_key = settings.GOOGLE_API_KEY
-            if self.api_key:
-                self.llm = ChatGoogleGenerativeAI(
-                    model=self.model_name, 
-                    api_key=self.api_key,
-                    streaming=True
-                )
-            else:
-                self.llm = None
-        elif self.provider == "openrouter":
-            self.api_key = settings.OPENROUTER_API_KEY
-            if self.api_key:
-                self.llm = ChatOpenAI(
-                    model=self.model_name,
-                    api_key=self.api_key,
-                    base_url="https://openrouter.ai/api/v1",
-                    streaming=True,
-                    max_tokens=2000
-                )
-            else:
-                self.llm = None
-        elif self.provider == "groq":
-            self.api_key = settings.GROQ_API_KEY
-            if self.api_key:
-                self.llm = ChatOpenAI(
-                    model=self.model_name,
-                    api_key=self.api_key,
-                    base_url="https://api.groq.com/openai/v1",
-                    streaming=True
-                )
-            else:
-                self.llm = None
-        else:
-            self.llm = None
+        self.personal = personal_key is not None
+        self.llm = (provider_client(model_name, provider, api_key=personal_key) if self.personal
+                    else self._create_llm(model_name, provider))
 
     def _create_llm(self, model_name: str, provider: str):
-        provider = provider.lower()
-        if provider == "google":
-            api_key = settings.GOOGLE_API_KEY
-            return ChatGoogleGenerativeAI(model=model_name, api_key=api_key, streaming=True) if api_key else None
-        elif provider == "openrouter":
-            api_key = settings.OPENROUTER_API_KEY
-            return ChatOpenAI(model=model_name, api_key=api_key, base_url="https://openrouter.ai/api/v1", streaming=True, max_tokens=2000) if api_key else None
-        elif provider == "groq":
-            api_key = settings.GROQ_API_KEY
-            return ChatOpenAI(model=model_name, api_key=api_key, base_url="https://api.groq.com/openai/v1", streaming=True) if api_key else None
+        return provider_client(model_name, provider)
+
+    def find_fallback(self, candidates):
+        choices = [(c.get("name"), c.get("provider")) for c in candidates or []]
+        choices.append(("gemini-2.5-flash", "google"))
+        for name, provider in dict.fromkeys(choices):
+            if not name or not provider or (name, provider) == (self.model_name, self.provider):
+                continue
+            llm = self._create_llm(name, provider)
+            if llm is not None:
+                return name, provider, llm
         return None
 
     async def stream_chat(
@@ -72,23 +38,16 @@ class StreamingService:
         session_id: str = "default_session",
         user_id: str = "default_user",
         fallback_candidates: list = None,
+        history: list | None = None,
+        prepared_fallback=None,
     ) -> AsyncGenerator[str, None]:
         """
         Yields tokens as Server-Sent Events (SSE) with conversation memory.
         """
-        if not self.llm:
-            # Fallback mock streaming if API key is missing
-            mock_response = f"I am simulating a streaming response for your query: '{query}'. Please configure your API key in the .env file."
-            for word in mock_response.split():
-                yield f"data: {json.dumps({'token': word + ' '})}\n\n"
-                await asyncio.sleep(0.05)
-            yield "data: [DONE]\n\n"
-            return
+        if history is None:
+            history = await self.memory_store.get_history(session_id, user_id=user_id)
+        raw_history = history[-6:]
 
-        # 1. Fetch conversational history from Redis (Limit to last 6 messages to prevent TPM errors)
-        raw_history = await self.memory_store.get_history(session_id, user_id=user_id)
-        raw_history = raw_history[-6:]
-        
         # 2. Format history into LangChain messages
         messages = []
         for msg in raw_history:
@@ -104,14 +63,17 @@ class StreamingService:
         has_emitted_tokens = False
         
         try:
+            if self.llm is None:
+                raise ValueError("Provider credentials are unavailable.")
             # Yield the model being used
             yield f"data: {json.dumps({'model': self.model_name})}\n\n"
             
             async for chunk in self.llm.astream(messages):
-                if chunk.content:
+                content = chunk.text if isinstance(chunk.content, list) else chunk.content
+                if content:
                     has_emitted_tokens = True
-                    full_response_parts.append(chunk.content)
-                    yield f"data: {json.dumps({'token': chunk.content})}\n\n"
+                    full_response_parts.append(content)
+                    yield f"data: {json.dumps({'token': content})}\n\n"
                     
             full_response = "".join(full_response_parts)
             await self.memory_store.add_message(session_id, {"role": "user", "content": query}, user_id=user_id)
@@ -119,35 +81,20 @@ class StreamingService:
             
             yield "data: [DONE]\n\n"
         except Exception as e:
+            if self.personal:
+                yield f"data: {json.dumps({'error': 'This saved model could not finish your request. Check its availability on the Models page.'})}\n\n"
+                yield "data: [DONE]\n\n"
+                return
             from app.config.logger import logger
             logger.error(f"Primary model {self.model_name} failed: {e}. Executing fallback routing...")
             
-            # Select fallback target: runner up from candidate pool or default Gemini
-            fallback_model_name = "gemini-2.5-flash"
-            fallback_provider = "google"
-            if fallback_candidates:
-                for cand in fallback_candidates:
-                    c_name = cand.get("name") or cand.get("model_name")
-                    c_prov = cand.get("provider", "google")
-                    if c_name and c_name != self.model_name:
-                        fallback_model_name = c_name
-                        fallback_provider = c_prov
-                        break
-            
             try:
-                # Notify frontend of fallback
-                yield f"data: {json.dumps({'fallback': True, 'model': fallback_model_name, 'error': f'Primary model unavailable ({str(e)[:100]}). Switched to {fallback_model_name}.'})}\n\n"
-                
-                fallback_llm = self._create_llm(fallback_model_name, fallback_provider)
-                if not fallback_llm:
-                    # Final safety fallback to Gemini if secondary failed to init
-                    fallback_model_name = "gemini-2.5-flash"
-                    fallback_provider = "google"
-                    fallback_llm = self._create_llm(fallback_model_name, fallback_provider)
-                
-                if not fallback_llm:
-                    raise ValueError("No API key available for fallback model initialization.")
-                
+                fallback = prepared_fallback or self.find_fallback(fallback_candidates)
+                if fallback is None:
+                    raise ValueError("No fallback provider is available.")
+                fallback_model_name, fallback_provider, fallback_llm = fallback
+                yield f"data: {json.dumps({'fallback': True, 'model': fallback_model_name, 'provider': fallback_provider})}\n\n"
+
                 # If partial output was already emitted to the user, add a clear separator to avoid token mixing
                 if has_emitted_tokens:
                     separator = "\n\n*[Connection interrupted. Resuming with fallback model...]*\n\n"
@@ -166,6 +113,6 @@ class StreamingService:
                 
                 yield "data: [DONE]\n\n"
             except Exception as fallback_e:
-                logger.error(f"Fallback model ({fallback_model_name}) failed: {fallback_e}")
-                yield f"data: {json.dumps({'error': 'Both primary and fallback models failed. Please try again later.'})}\n\n"
+                logger.error(f"Fallback routing failed: {fallback_e}")
+                yield f"data: {json.dumps({'error': 'No model could complete the request. Check provider credentials and availability.'})}\n\n"
                 yield "data: [DONE]\n\n"

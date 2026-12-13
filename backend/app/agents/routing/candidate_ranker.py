@@ -93,7 +93,8 @@ class CandidateRanker:
             if str(c[0].id) != str(selected_model.id):
                 runner_ups.append({
                     "model_id": str(c[0].id), 
-                    "name": c[0].name, 
+                    "name": c[0].name,
+                    "provider": c[0].provider,
                     "score": c[1]
                 })
                 # Mark runner_up in trace

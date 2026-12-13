@@ -1,0 +1,126 @@
+[
+  {
+    "text": "Write a python script to reverse a string",
+    "task": "coding"
+  },
+  {
+    "text": "How do I fix this React component bug?",
+    "task": "coding"
+  },
+  {
+    "text": "Refactor this function to be more efficient",
+    "task": "coding"
+  },
+  {
+    "text": "Optimize this SQL query for PostgreSQL",
+    "task": "sql"
+  },
+  {
+    "text": "Write a query to join these two tables",
+    "task": "sql"
+  },
+  {
+    "text": "What is 250 multiplied by 44?",
+    "task": "math"
+  },
+  {
+    "text": "Solve this differential equation",
+    "task": "math"
+  },
+  {
+    "text": "Translate this sentence to French",
+    "task": "translation"
+  },
+  {
+    "text": "How do you say 'good morning' in Japanese?",
+    "task": "translation"
+  },
+  {
+    "text": "Write a poem about the moon",
+    "task": "creative"
+  },
+  {
+    "text": "Come up with a short story about a dragon",
+    "task": "creative"
+  },
+  {
+    "text": "Summarize this article in 3 bullet points",
+    "task": "summarization"
+  },
+  {
+    "text": "Give me the tl;dr of this document",
+    "task": "summarization"
+  },
+  {
+    "text": "Hello, how are you?",
+    "task": "chat"
+  },
+  {
+    "text": "What is your name?",
+    "task": "chat"
+  },
+  {
+    "text": "Search the web for the latest news",
+    "task": "tool_usage"
+  },
+  {
+    "text": "Check my calendar for tomorrow",
+    "task": "tool_usage"
+  },
+  {
+    "text": "Based on the provided document, what is the policy?",
+    "task": "rag"
+  },
+  {
+    "text": "According to the uploaded file, what were the results?",
+    "task": "rag"
+  },
+  {
+    "text": "Analyze this CSV dataset and tell me the mean",
+    "task": "data_analysis"
+  },
+  {
+    "text": "Plot a chart of this data and find the trend",
+    "task": "data_analysis"
+  },
+  {
+    "text": "If John has 5 apples and gives 2 away, how many does he have?",
+    "task": "reasoning"
+  },
+  {
+    "text": "Walk through the logic of this puzzle step by step",
+    "task": "reasoning"
+  },
+  {
+    "text": "What is the capital of France?",
+    "task": "question_answering"
+  },
+  {
+    "text": "Who wrote the novel Moby Dick?",
+    "task": "question_answering"
+  },
+  {
+    "text": "Implement a function that sorts a list of integers",
+    "task": "coding"
+  },
+  {
+    "text": "Give a short overview of this meeting transcript",
+    "task": "summarization"
+  },
+  {
+    "text": "Count orders by customer using SQL",
+    "task": "sql"
+  },
+  {
+    "text": "Translate this email into Spanish",
+    "task": "translation"
+  },
+  {
+    "text": "Calculate the median and variance for each group",
+    "task": "data_analysis"
+  },
+  {
+    "text": "Hi there, how is your day going?",
+    "task": "chat"
+  }
+]

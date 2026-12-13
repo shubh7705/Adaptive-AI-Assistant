@@ -5,7 +5,7 @@ from sqlalchemy import func
 from sqlalchemy import Integer
 
 from app.database.session import get_db
-from app.models.analytics import RoutingLog
+from app.models.analytics import RoutingLog, RoutingOutcome
 from app.models.registry import ModelRegistry
 from app.schemas.analytics import DashboardSummary, RoutingDistribution
 
@@ -18,7 +18,7 @@ async def get_dashboard_summary(
     """
     Returns high-level aggregate metrics for the dashboard using SQL aggregates.
     """
-    from sqlalchemy import func, case
+
     
     stmt = select(
         func.count(RoutingLog.id).label("total_requests"),
@@ -26,8 +26,8 @@ async def get_dashboard_summary(
         func.avg(RoutingLog.latency_ms).label("avg_latency_ms"),
         func.sum(RoutingLog.estimated_cost).label("total_cost"),
         func.sum(RoutingLog.total_tokens).label("total_tokens"),
-        func.sum(case((RoutingLog.is_fallback == True, 1), else_=0)).label("fallbacks"),
-    )
+        func.avg(func.cast(RoutingOutcome.success, Integer)).label("success_fraction"),
+    ).outerjoin(RoutingOutcome, RoutingOutcome.log_id == RoutingLog.id)
     result = await db.execute(stmt)
     row = result.one()
     
@@ -36,14 +36,13 @@ async def get_dashboard_summary(
     total_latency = row.avg_latency_ms or 0.0
     total_cost = row.total_cost or 0.0
     total_tokens = row.total_tokens or 0
-    fallbacks = row.fallbacks or 0
     
     return DashboardSummary(
         total_requests=total_requests,
         cache_hit_rate=(cache_hits / total_requests) * 100 if total_requests > 0 else 0.0,
         avg_latency_ms=total_latency if total_requests > 0 else 0.0,
         total_cost_usd=total_cost,
-        success_rate=((total_requests - fallbacks) / total_requests) * 100 if total_requests > 0 else 100.0,
+        success_rate=float(row.success_fraction or 0) * 100,
         total_tokens=total_tokens
     )
 

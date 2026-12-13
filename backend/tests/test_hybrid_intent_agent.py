@@ -28,7 +28,7 @@ async def test_laya_high_confidence_direct_route(intent_agent):
     mock_service.is_available = True
     mock_service.predict.return_value = mock_laya_result
 
-    with patch.object(intent_agent, "_laya_service", mock_service):
+    with patch.object(settings, "LAYA_ENABLED", True), patch.object(intent_agent, "_laya_service", mock_service):
         result = await intent_agent.execute("Write a Python script to sort a list")
 
         assert isinstance(result, IntentClassification)
@@ -59,7 +59,7 @@ async def test_laya_low_confidence_fallback_to_chroma(intent_agent):
     mock_service.is_available = True
     mock_service.predict.return_value = mock_laya_result
 
-    with patch.object(intent_agent, "_laya_service", mock_service):
+    with patch.object(settings, "LAYA_ENABLED", True), patch.object(intent_agent, "_laya_service", mock_service):
         result = await intent_agent.execute("Search the web for the latest news")
 
         assert isinstance(result, IntentClassification)
@@ -85,7 +85,7 @@ async def test_laya_unknown_fallback_to_chroma(intent_agent):
     mock_service.is_available = True
     mock_service.predict.return_value = mock_laya_result
 
-    with patch.object(intent_agent, "_laya_service", mock_service):
+    with patch.object(settings, "LAYA_ENABLED", True), patch.object(intent_agent, "_laya_service", mock_service):
         result = await intent_agent.execute("Search the web for NVIDIA stock price today")
 
         assert isinstance(result, IntentClassification)
@@ -103,7 +103,7 @@ async def test_laya_error_graceful_fallback(intent_agent):
     mock_service.is_available = True
     mock_service.predict.side_effect = RuntimeError("Laya tensor CUDA OOM")
 
-    with patch.object(intent_agent, "_laya_service", mock_service):
+    with patch.object(settings, "LAYA_ENABLED", True), patch.object(intent_agent, "_laya_service", mock_service):
         result = await intent_agent.execute("Write a query to join these two tables")
 
         assert isinstance(result, IntentClassification)
@@ -127,6 +127,7 @@ async def test_laya_disabled_setting(intent_agent):
 
 
 @pytest.mark.asyncio
+@pytest.mark.skipif(not settings.LAYA_ENABLED, reason="Real Laya integration requires LAYA_ENABLED")
 async def test_real_hybrid_classification(intent_agent):
     """
     End-to-end integration test with real models loaded.

@@ -105,6 +105,12 @@ The fastest way to run the full stack is using Docker Compose.
 
 ---
 
+## Personal models
+
+Open **Models**, choose **Add model**, and enter the provider, its exact model ID, and your API key. **Check availability and save** sends a small generation request that may incur a provider charge. Choose **Use in Chat** to select the saved model immediately. You can recheck availability, replace the key, or remove the registration from the Models page.
+
+Personal models are available for manual selection in the browser that saved them. Clearing its site cookies removes access to its registrations. PostgreSQL stores encrypted provider keys. On a new installation set `MODEL_KEY_ENCRYPTION_KEY` in the root `.env` to a Fernet key before starting the backend. To generate one on a machine with the backend dependencies installed, run `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Keep the same value across restarts and back it up separately from the database. Losing it requires entering a new key for each registration.
+
 ## Local Development (Without Docker)
 
 ### 1. Backend Setup

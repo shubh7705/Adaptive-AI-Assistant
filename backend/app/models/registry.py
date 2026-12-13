@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Float, Boolean, DateTime, Integer, CheckConstraint
+from sqlalchemy import Column, String, Float, Boolean, DateTime, Integer, CheckConstraint, UniqueConstraint, LargeBinary
 import uuid
 from datetime import datetime, timezone
 from app.database.base import Base
@@ -32,3 +32,15 @@ class ModelRegistry(Base):
     
     created_at = Column(DateTime, default=utcnow_naive)
     updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
+
+class PersonalModel(Base):
+    __tablename__ = "personal_models"
+    __table_args__ = (UniqueConstraint("owner", "provider", "name", name="uq_personal_owner_model"),)
+
+    id = Column(String, primary_key=True, default=lambda: "personal-" + uuid.uuid4().hex)
+    owner = Column(String(64), nullable=False, index=True)
+    provider = Column(String(32), nullable=False)
+    name = Column(String(200), nullable=False)
+    encrypted_key = Column(LargeBinary, nullable=False)
+    status = Column(String(32), nullable=False)
+    checked_at = Column(DateTime(timezone=True), nullable=False)
