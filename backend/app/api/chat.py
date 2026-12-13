@@ -8,7 +8,8 @@ from app.api.personal_models import owned_model, unlock
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+import base64
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.future import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,6 +38,19 @@ class ChatRequest(BaseModel):
         description="Session identifier",
     )
     manual_model_id: Optional[str] = None
+    image: str | None = Field(None, max_length=7000000)
+
+    @field_validator("image")
+    @classmethod
+    def validate_image(cls, value):
+        if value is None:
+            return None
+        header, _, data = value.partition(",")
+        signature = {"data:image/jpeg;base64": bytes.fromhex("ffd8ff"),
+                     "data:image/png;base64": bytes.fromhex("89504e470d0a1a0a")}.get(header)
+        if not signature or not base64.b64decode(data, validate=True).startswith(signature):
+            raise ValueError("Expected a JPEG or PNG attachment")
+        return value
 
 @router.post("/stream")
 async def stream_chat_endpoint(
@@ -61,7 +75,7 @@ async def stream_chat_endpoint(
 
     # 0. Check Semantic Cache (Tier 1 exact match and Tier 2 semantic similarity)
     cache_manager = get_semantic_cache()
-    if not request.manual_model_id and cache_manager.enabled:
+    if not request.image and not request.manual_model_id and cache_manager.enabled:
         try:
             lookup_start = time.perf_counter()
             cached_entry = await cache_manager.get(request.query, scope=cache_scope)
@@ -116,7 +130,7 @@ async def stream_chat_endpoint(
     
     # 0. Check for Manual Model Selection
     model_id = None
-    intent_task = "chat"
+    intent_task = "vision" if request.image else "chat"
     intent_complexity = "low"
     # Manual routing does not need classification, but telemetry still needs a safe fallback estimate.
     cost_data = CostOptimization(
@@ -129,6 +143,8 @@ async def stream_chat_endpoint(
     runner_ups = []
     personal_key = None
     if request.manual_model_id and request.manual_model_id.startswith("personal-"):
+        if request.image:
+            raise HTTPException(422, "Use automatic routing or a registered vision model for images.")
         personal = await owned_model(db, user_id, request.manual_model_id)
         model_name, provider = personal.name, personal.provider
         personal_key = unlock(personal)
@@ -136,6 +152,8 @@ async def stream_chat_endpoint(
         logger.info(f"Manual routing requested for model ID: {request.manual_model_id}")
         result = await db.execute(select(ModelRegistry).where(ModelRegistry.id == request.manual_model_id, ModelRegistry.is_active))
         manual_model = result.scalars().first()
+        if manual_model and request.image and not manual_model.supports_vision:
+            raise HTTPException(422, "Selected model does not support images.")
         if manual_model:
             model_name = manual_model.name
             provider = manual_model.provider
@@ -162,6 +180,8 @@ async def stream_chat_endpoint(
                 rationale="Fallback default due to analysis failure."
             )
             
+        if request.image:
+            intent_data = intent_data.model_copy(update={"task": "vision"})
         intent_task = intent_data.task
         intent_complexity = intent_data.complexity
     
@@ -193,6 +213,8 @@ async def stream_chat_endpoint(
         except Exception as e:
             logger.error(f"MODEL SELECTION FAILED: {e}")
             # Fallback if no models in DB or selection fails
+            if request.image:
+                raise HTTPException(503, "No vision model available.") from e
             model_name = "gemini-2.5-flash"
             provider = "google"
 
@@ -212,6 +234,8 @@ async def stream_chat_endpoint(
     routing_log_id = new_log.id
 
     streamer = StreamingService(model_name=model_name, provider=provider, personal_key=personal_key)
+    if request.image and streamer.llm is None:
+        raise HTTPException(503, "Vision provider unavailable.")
     prepared_fallback = None
     if streamer.llm is None:
         prepared_fallback = streamer.find_fallback(runner_ups) if personal_key is None else None
@@ -236,6 +260,7 @@ async def stream_chat_endpoint(
                 session_id=request.session_id,
                 user_id=user_id,
                 history=history,
+                **({"image": request.image} if request.image else {}),
                 prepared_fallback=prepared_fallback,
                 fallback_candidates=runner_ups,
             ):
@@ -248,7 +273,6 @@ async def stream_chat_endpoint(
                             parsed = json.loads(payload)
                             token = parsed.get("token", "")
                             if token:
-                                output_tokens += len(token.split())
                                 collected_response_parts.append(token)
                             failed = failed or bool(parsed.get("error"))
                             if parsed.get("fallback"):
@@ -264,10 +288,10 @@ async def stream_chat_endpoint(
         finally:
             latency_ms = (time.perf_counter() - started_at) * 1000
             success = completed and not failed
-            total_tokens = cost_data.estimated_tokens + output_tokens
+            total_tokens = 0
 
             # Save successful response to semantic cache
-            if success and not used_fallback and not request.manual_model_id and cache_manager.enabled:
+            if success and not used_fallback and not request.image and not request.manual_model_id and cache_manager.enabled:
                 full_response_text = "".join(collected_response_parts).strip()
                 if full_response_text:
                     try:
@@ -289,11 +313,16 @@ async def stream_chat_endpoint(
                         actual_id = await telemetry_db.scalar(select(ModelRegistry.id).where(
                             ModelRegistry.name == served_model, ModelRegistry.provider == served_provider))
                         served_id = actual_id
-                    result = await telemetry_db.execute(
-                        select(ModelRegistry.cost_per_1k_tokens).where(ModelRegistry.id == served_id)
-                    )
-                    model_cost = result.scalar_one_or_none() or 0.0
-                    estimated_cost = (total_tokens / 1000) * model_cost
+                    estimated_cost = 0.0
+                    for attempt in streamer.attempts:
+                        inputs, outputs = await asyncio.to_thread(attempt.counts, request.query, history)
+                        total_tokens += inputs + outputs
+                        output_tokens += outputs
+                        if personal_key is None:
+                            billed = await telemetry_db.scalar(select(ModelRegistry).where(
+                                ModelRegistry.name == attempt.name, ModelRegistry.provider == attempt.provider))
+                            if billed:
+                                estimated_cost += (inputs * billed.input_rate + outputs * billed.output_rate) / 1000
                     log = await telemetry_db.get(RoutingLog, routing_log_id)
                     if log:
                         log.total_tokens = total_tokens

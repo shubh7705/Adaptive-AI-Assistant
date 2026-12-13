@@ -41,7 +41,6 @@ services:
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-adaptivechat}
       - REDIS_URL=redis://redis:6379/0
-      - POSTGRES_READY=true
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-super-secret-key-change-in-production}
     env_file:
       - .env

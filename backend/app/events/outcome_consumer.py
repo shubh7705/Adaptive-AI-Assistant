@@ -11,7 +11,6 @@ Wire into FastAPI lifespan:
 """
 
 import asyncio
-import json
 import logging
 import redis.asyncio as redis
 

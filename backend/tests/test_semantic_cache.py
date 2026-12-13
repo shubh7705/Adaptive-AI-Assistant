@@ -1,10 +1,13 @@
 import pytest
+from unittest.mock import AsyncMock
+
 import shutil
 import tempfile
 from app.cache.semantic_cache import SemanticCacheManager
 
 @pytest.fixture
-def temp_cache():
+async def temp_cache(monkeypatch):
+    monkeypatch.setattr(SemanticCacheManager, "_init_redis", AsyncMock())
     """Provides an isolated SemanticCacheManager with a temporary ChromaDB directory."""
     temp_dir = tempfile.mkdtemp()
     cache = SemanticCacheManager(
@@ -13,7 +16,7 @@ def temp_cache():
         persist_dir=temp_dir
     )
     yield cache
-    cache.clear()
+    await cache.clear()
     shutil.rmtree(temp_dir, ignore_errors=True)
 
 @pytest.mark.asyncio
@@ -83,5 +86,5 @@ async def test_cache_clear(temp_cache):
     await temp_cache.set("Test question", "Test answer", model_name="test-model")
     assert await temp_cache.get("Test question") is not None
 
-    temp_cache.clear()
+    await temp_cache.clear()
     assert await temp_cache.get("Test question") is None

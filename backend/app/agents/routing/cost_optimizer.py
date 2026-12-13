@@ -21,22 +21,22 @@ class CostOptimizationAgent:
         token_count = len(tokens)
         
         # 2. Determine Tier & Budget based on Rules Engine
-        tier: ModelTier = "fast"
+        tier = ModelTier.FAST
         budget = 0.01  # default $0.01
         rationale = ""
         
         complexity = intent_data.complexity
         
         if complexity == "high" or token_count > 2000 or intent_data.requires_tools:
-            tier = "powerful"
+            tier = ModelTier.POWERFUL
             budget = 0.10  # Allow up to 10 cents for complex/reasoning/tool tasks
             rationale = f"Assigned 'powerful' tier due to {complexity} complexity or large token count ({token_count})."
         elif complexity == "low" and token_count < 200:
-            tier = "tiny"
+            tier = ModelTier.TINY
             budget = 0.001
             rationale = f"Assigned 'tiny' tier because the prompt is simple ({complexity}) and short ({token_count} tokens)."
         else:
-            tier = "fast"
+            tier = ModelTier.FAST
             budget = 0.01
             rationale = f"Assigned 'fast' tier as a balanced choice for medium complexity ({token_count} tokens)."
             

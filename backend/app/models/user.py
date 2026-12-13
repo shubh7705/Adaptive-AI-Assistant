@@ -1,9 +1,9 @@
 import uuid
 
-from sqlalchemy import Column, DateTime, String
+from sqlalchemy import Column, String
 
 from app.database.base import Base
-from app.utils.time import utcnow_naive
+from app.utils.time import UTCDateTime, utcnow
 
 
 class User(Base):
@@ -16,4 +16,4 @@ class User(Base):
     full_name = Column(String, nullable=False)
     role = Column(String, nullable=False, default="user")
     hashed_password = Column(String, nullable=False)
-    created_at = Column(DateTime, default=utcnow_naive, nullable=False)
+    created_at = Column(UTCDateTime, default=utcnow, nullable=False)

@@ -25,9 +25,9 @@ def create_app() -> FastAPI:
     async def lifespan(app: FastAPI):
         # Import models so they are registered with Base
         from app.models.registry import ModelRegistry
-        from app.models.chat import Conversation, Message
-        from app.models.user import User
-        from app.models.analytics import RoutingLog, ModelBenchmarks, ModelMetrics
+        from app.models.chat import Conversation, Message  # noqa: F401 - register metadata
+        from app.models.user import User  # noqa: F401 - register metadata
+        from app.models.analytics import ModelBenchmarks, ModelMetrics
         
         from sqlalchemy.future import select
         from sqlalchemy import delete
@@ -73,6 +73,7 @@ def create_app() -> FastAPI:
             models_to_seed = [
                 ModelRegistry(
                     id="seed-gemini",
+                    tier="fast",
                     name="gemini-2.5-flash",
                     provider="google",
                     description="Fast, cheap Google model for general queries.",
@@ -83,6 +84,7 @@ def create_app() -> FastAPI:
                 ),
                 ModelRegistry(
                     id="seed-deepseek",
+                    tier="powerful",
                     name="deepseek/deepseek-chat",
                     provider="openrouter",
                     description="Powerful reasoning model for complex tasks.",
@@ -93,6 +95,7 @@ def create_app() -> FastAPI:
                 ),
                 ModelRegistry(
                     id="seed-nemotron-3-openrouter",
+                    tier="powerful",
                     name="nvidia/nemotron-3-super-120b-a12b:free",
                     provider="openrouter",
                     description="NVIDIA Nemotron 3 Super for orchestration and complex multi-agent tasks.",
@@ -103,6 +106,7 @@ def create_app() -> FastAPI:
                 ),
                 ModelRegistry(
                     id="seed-ling-3-0-flash-vl-openrouter",
+                    tier="tiny",
                     name="inclusionai/ling-3.0-flash-vl:free",
                     provider="openrouter",
                     description="InclusionAI Ling 3.0 Flash VL multimodal vision-language free model.",
@@ -114,6 +118,7 @@ def create_app() -> FastAPI:
                 ),
                 ModelRegistry(
                     id="seed-laguna-s-2-1-openrouter",
+                    tier="powerful",
                     name="poolside/laguna-s-2.1:free",
                     provider="openrouter",
                     description="Poolside Laguna S 2.1 advanced coding and reasoning free model.",
@@ -125,6 +130,7 @@ def create_app() -> FastAPI:
                 ),
                 ModelRegistry(
                     id="seed-ling-3-0-flash-fin-openrouter",
+                    tier="fast",
                     name="inclusionai/ling-3.0-flash-fin:free",
                     provider="openrouter",
                     description="InclusionAI Ling 3.0 Flash Fin financial and analytical domain free model.",

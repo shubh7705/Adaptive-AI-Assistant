@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
 from typing import Literal
+from app.schemas.cost import ModelTier
 
 # Using Literal to strictly enforce intent categories based on requirements
 IntentType = Literal[
@@ -42,8 +43,8 @@ class IntentClassification(BaseModel):
         False,
         description="Whether the user request likely requires external tools (like calculator, search, execution) to answer."
     )
-    recommended_tier: Literal["fast", "powerful"] = Field(
-        "fast",
+    recommended_tier: ModelTier = Field(
+        ModelTier.FAST,
         description="The recommended model tier for this query based on its semantic complexity and task type."
     )
     rationale: str = Field(

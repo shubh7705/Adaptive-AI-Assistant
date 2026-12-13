@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
 
     # Database (PostgreSQL)
-    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/adaptivechat"
+    DATABASE_URL: str = "sqlite+aiosqlite:///./adaptivechat.db"
 
     # Redis (Caching and Memory)
     REDIS_URL: str = "redis://localhost:6379/0"

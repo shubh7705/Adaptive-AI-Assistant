@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowUp, Check, Code2, Copy, Feather, Lightbulb, Orbit, Square, Waves } from 'lucide-react'
+import { ArrowUp, Check, Code2, Copy, Feather, Lightbulb, Orbit, Square, ImagePlus } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import ModelPicker, { type RegistryModel } from '@/components/ModelPicker'
 import { readChat, saveChat, type Message } from '@/lib/chat-history'
@@ -15,6 +15,7 @@ const starters = [
 
 export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([])
+  const [image, setImage] = useState('')
   const [input, setInput] = useState('')
   const [model, setModel] = useState('')
   const [models, setModels] = useState<RegistryModel[]>([])
@@ -60,13 +61,14 @@ export default function Chat() {
     if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
   }, [messages])
 
-  const canSend = ready && !!input.trim() && !busy && (!model || models.some(m => m.id === model))
+  const canSend = ready && (!!input.trim() || !!image) && !busy && (!model || models.some(m => m.id === model))
   async function send(event: FormEvent) {
     event.preventDefault()
     if (!canSend || controller.current) return
     const abort = new AbortController()
     controller.current = abort
-    const query = input.trim()
+    const query = input.trim() || 'Describe the attached image.'
+    setImage('')
     const chatId = session.current
     const turns: Message[] = [...messages, { id: crypto.randomUUID(), role: 'user', content: query }]
     const answer: Message = { id: crypto.randomUUID(), role: 'assistant', content: '' }
@@ -93,7 +95,7 @@ export default function Chat() {
       const res = await fetch(api + '/api/v1/chat/stream', {
         method: 'POST', credentials: 'include', signal: abort.signal,
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-        body: JSON.stringify({ query, session_id: chatId, ...(model ? { manual_model_id: model } : {}) })
+        body: JSON.stringify({ query, ...(image ? { image } : {}), session_id: chatId, ...(model ? { manual_model_id: model } : {}) })
       })
       if (!res.ok || !res.body) {
         const detail = await res.json().catch(() => null)
@@ -148,7 +150,22 @@ export default function Chat() {
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault(); e.currentTarget.form?.requestSubmit()
             } }}/>
-          <div className="composer-bar"><Waves size={20} aria-hidden="true" className="composer-wave"/>
+          <div className="composer-bar">{image ? <button type="button" onClick={() => setImage('')}>Remove image</button> :
+            <label style={{cursor:'pointer'}} title="Attach image"><ImagePlus size={20}/>
+              <input aria-label="Attach image" type="file" accept="image/png,image/jpeg" disabled={busy}
+                style={{width:1, opacity:0}} onChange={e => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (!file) return
+                  if (file.size > 5000000 || !['image/png','image/jpeg'].includes(file.type)) {
+                    setNotice('Choose a PNG or JPEG up to 5 MB.'); return
+                  }
+                  const reader = new FileReader()
+                  reader.onload = () => { setImage(String(reader.result)); setNotice('') }
+                  reader.onerror = () => setNotice('Unable to read image.')
+                  reader.readAsDataURL(file)
+                }}/>
+            </label>}
             <ModelPicker models={models} value={model} disabled={busy || !ready} onChange={id => { setModel(id); setNotice('') }}/>
             {busy ? <button type="button" className="send" aria-label="Stop response" onClick={() => controller.current?.abort()}><Square size={15} fill="currentColor"/></button> :
               <button type="submit" className="send" aria-label="Send message" disabled={!canSend}><ArrowUp size={20}/></button>}
