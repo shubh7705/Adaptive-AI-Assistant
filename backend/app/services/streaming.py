@@ -5,7 +5,7 @@ from typing import AsyncGenerator
 from langchain_core.messages import HumanMessage, AIMessage
 from app.memory.redis_store import RedisMemoryStore
 
-from app.services.provider_client import provider_client
+from app.providers.provider_client import provider_client
 
 class StreamingService:
     """

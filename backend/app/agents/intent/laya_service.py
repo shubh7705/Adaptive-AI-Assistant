@@ -1,5 +1,4 @@
-import threading
-from typing import Optional, Any
+from typing import Optional
 from app.config.logger import logger
 from app.config.settings import settings
 
@@ -41,18 +40,10 @@ class LayaService:
     Service wrapper around Convai Innovations' Laya System 1 decision model.
     Provides fast, non-autoregressive intent and complexity classification.
     """
-    _instance: Optional["LayaService"] = None
-    _init_lock = threading.Lock()
-    _agent: Any = None
-    _is_loaded: bool = False
-
-    def __new__(cls) -> "LayaService":
-        if cls._instance is None:
-            with cls._init_lock:
-                if cls._instance is None:
-                    cls._instance = super(LayaService, cls).__new__(cls)
-                    cls._instance._init_model()
-        return cls._instance
+    def __init__(self):
+        self._agent = None
+        self._is_loaded = False
+        self._init_model()
 
     def _init_model(self) -> None:
         if not settings.LAYA_ENABLED:

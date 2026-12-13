@@ -1,5 +1,5 @@
 from langchain_core.tools import tool
-from app.tools.arithmetic_evaluator import arithmetic_evaluator
+from app.experimental.tools.arithmetic_evaluator import arithmetic_evaluator
 
 @tool
 def calculator(expression: str) -> str:

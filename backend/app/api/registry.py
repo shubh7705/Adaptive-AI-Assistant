@@ -7,7 +7,7 @@ from app.database.session import get_db
 from app.models.registry import ModelRegistry
 from app.models.analytics import ModelBenchmarks, ModelMetrics
 from app.schemas.registry import ModelRegistryCreate, ModelRegistryResponse
-from app.services.model_validator import validate_model_active
+from app.providers.model_validator import validate_model_active
 
 from app.services.access import require_admin
 

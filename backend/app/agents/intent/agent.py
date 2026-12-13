@@ -1,12 +1,9 @@
 import os
 import json
 import asyncio
-import threading
 from pathlib import Path
 from collections import defaultdict
 
-import chromadb
-from sentence_transformers import SentenceTransformer
 from app.schemas.intent import IntentClassification
 from app.config.logger import logger
 from app.config.settings import settings
@@ -89,25 +86,10 @@ class IntentAgent:
        anchor voting if Laya confidence is below settings.LAYA_CONFIDENCE_THRESHOLD,
        if Laya returns 'unknown', or if Laya is disabled/encounters an error.
     """
-    _instance = None
-    _init_lock = threading.Lock()
-
-    _chroma_client = None
-    _collection = None
-    _model = None
-    _laya_service = None
-
-    def __new__(cls):
-        # Double-checked locking so concurrent first-callers can't race to
-        # build two separate collections/models.
-        if cls._instance is None:
-            with cls._init_lock:
-                if cls._instance is None:
-                    instance = super().__new__(cls)
-                    instance._initialize_chroma()
-                    instance._initialize_laya()
-                    cls._instance = instance
-        return cls._instance
+    def __init__(self, embedder=None):
+        self._model = embedder
+        self._initialize_chroma()
+        self._initialize_laya()
 
     def _initialize_laya(self):
         try:
@@ -117,11 +99,11 @@ class IntentAgent:
             self._laya_service = None
 
     def _initialize_chroma(self):
+        import chromadb
         logger.info("Initializing Semantic Anchor Search (ChromaDB)...")
-        try:
-            self._model = SentenceTransformer('all-MiniLM-L6-v2', local_files_only=True)
-        except Exception:
-            self._model = SentenceTransformer('all-MiniLM-L6-v2')
+        if self._model is None:
+            from sentence_transformers import SentenceTransformer
+            self._model = SentenceTransformer("all-MiniLM-L6-v2")
 
         current_dir = Path(__file__).resolve().parent
         backend_root = current_dir.parents[2]

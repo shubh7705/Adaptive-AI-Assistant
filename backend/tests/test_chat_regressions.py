@@ -6,7 +6,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.api import chat
+from app.services import chat_orchestrator as chat
 from app.agents.intent.agent import IntentAgent
 from app.agents.routing.candidate_ranker import CandidateRanker
 from app.database.base import Base
@@ -29,6 +29,11 @@ async def chat_app(app, monkeypatch):
         async with sessions() as db:
             yield db
 
+    from app.cache.semantic_cache import SemanticCacheManager
+    app.state.cache = SemanticCacheManager(initialize=False)
+    monkeypatch.setattr(app.state.cache, "_init_redis", AsyncMock())
+    app.state.intent = AsyncMock()
+    app.state.intent.execute.side_effect = RuntimeError("no classifier")
     history = defaultdict(list)
 
     async def read_history(self, session_id, user_id):
@@ -122,14 +127,14 @@ async def test_runner_up_uses_its_provider(chat_app, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_preload_failure_allows_startup_and_retry(app, monkeypatch):
-    monkeypatch.setattr(IntentAgent, "_instance", None)
+
     def unavailable(self):
         raise RuntimeError("embedding unavailable")
     monkeypatch.setattr(IntentAgent, "_initialize_chroma", unavailable)
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     try:
         async with app.router.lifespan_context(app):
-            assert IntentAgent._instance is None
+            assert app.state.intent is None
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
                 assert (await client.get("/api/v1/health")).status_code == 200
     finally:
@@ -143,7 +148,8 @@ async def test_personal_model_lifecycle(chat_app, monkeypatch):
     from app.api import personal_models
     from app.config.settings import settings
     from app.models.registry import PersonalModel
-    from app.services import model_validator, streaming
+    from app.providers import model_validator
+    from app.services import streaming
 
     monkeypatch.setattr(settings, "MODEL_KEY_ENCRYPTION_KEY", SecretStr(Fernet.generate_key().decode()))
     calls = []

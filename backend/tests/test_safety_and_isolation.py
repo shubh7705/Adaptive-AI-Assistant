@@ -1,5 +1,5 @@
 import pytest
-from app.tools.arithmetic_evaluator import arithmetic_evaluator
+from app.experimental.tools.arithmetic_evaluator import arithmetic_evaluator
 from app.memory.redis_store import RedisMemoryStore
 from app.agents.routing.cost_optimizer import CostOptimizationAgent
 from app.schemas.intent import IntentClassification

@@ -13,7 +13,7 @@ from app.config.settings import settings
 from app.database.session import get_db
 from app.models.registry import PersonalModel
 from app.services.browser_owner import browser_id, owner_digest, remember_browser
-from app.services.model_validator import AvailabilityError, validate_model_active
+from app.providers.model_validator import AvailabilityError, validate_model_active
 
 
 router = APIRouter()

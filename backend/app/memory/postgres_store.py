@@ -57,7 +57,16 @@ class PostgresMemoryStore:
         insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
         await db.execute(insert(Conversation).values(id=key, user_id=owner_digest(owner))
                          .on_conflict_do_nothing(index_elements=["id"]))
+        from datetime import timedelta
+        from app.utils.time import utcnow
+        # Windows can return the same clock tick for both messages.
+        latest = await db.scalar(select(Message.created_at).where(Message.conversation_id == key)
+                                 .order_by(Message.created_at.desc()).limit(1))
+        stamp = utcnow()
+        if latest:
+            stamp = max(stamp, latest + timedelta(microseconds=1))
         for role, text in (("user", query), ("assistant", reply)):
-            db.add(Message(conversation_id=key, role=role, content=text))
+            db.add(Message(conversation_id=key, role=role, content=text, created_at=stamp))
+            stamp += timedelta(microseconds=1)
             await db.flush()
         return key

@@ -16,13 +16,14 @@ class SemanticCacheManager:
     2. Tier 2: Semantic Vector Similarity Cache (SentenceTransformers + ChromaDB with cosine similarity).
     """
 
-    _instance: Optional["SemanticCacheManager"] = None
+
 
     def __init__(
         self,
         score_threshold: Optional[float] = None,
         ttl_seconds: Optional[int] = None,
         persist_dir: Optional[str] = None,
+        embedder=None, initialize=True,
     ):
         self.score_threshold = (
             score_threshold
@@ -49,8 +50,9 @@ class SemanticCacheManager:
         self._persist_dir = persist_dir
         self._chroma_client = None
         self._collection = None
-        self._embedder = None
-        self._init_vector_store()
+        self._embedder = embedder
+        if initialize and self.enabled:
+            self._init_vector_store()
 
         # Telemetry metrics
         self._exact_hits = 0
@@ -96,7 +98,7 @@ class SemanticCacheManager:
                 metadata={"hnsw:space": "cosine"}
             )
             try:
-                self._embedder = SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
+                self._embedder = self._embedder or SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
             except Exception:
                 self._embedder = SentenceTransformer("all-MiniLM-L6-v2")
             count = self._collection.count()
@@ -337,8 +339,3 @@ class SemanticCacheManager:
         }
 
 
-def get_semantic_cache() -> SemanticCacheManager:
-    """Returns singleton instance of SemanticCacheManager."""
-    if SemanticCacheManager._instance is None:
-        SemanticCacheManager._instance = SemanticCacheManager()
-    return SemanticCacheManager._instance

@@ -11,25 +11,23 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from app.config.settings import settings
 from app.api.api_v1 import api_router
 from app.config.logger import logger, setup_logging
-from app.cache.semantic_cache import get_semantic_cache
+from app.cache.semantic_cache import SemanticCacheManager
 
 def create_app() -> FastAPI:
-    # Initialize Loguru
-    setup_logging()
-    
-    # Initialize Semantic Cache
-    cache_manager = get_semantic_cache()
-    cache_manager.initialize_cache()
 
+    
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        setup_logging()
         settings.validate_deployment()
-        # Preload Intent Classifier to eliminate first-request cold-start latency
+        from app.agents.intent.agent import IntentAgent
+        app.state.intent = None
+        app.state.cache = await asyncio.to_thread(SemanticCacheManager)
+        app.state.cache.initialize_cache()
         try:
-            from app.agents.intent.agent import IntentAgent
-            IntentAgent()
-        except Exception as e:
-            logger.warning(f"Could not preload IntentAgent in lifespan: {type(e).__name__}")
+            app.state.intent = await asyncio.to_thread(IntentAgent, app.state.cache._embedder)
+        except Exception:
+            logger.warning("Intent preload failed. Using default routing until restart.")
 
         # Start the async outcome consumer background task.
         # It reads from Redis Streams and updates MetricsService + HistoryService
@@ -38,6 +36,8 @@ def create_app() -> FastAPI:
         consumer_task = asyncio.create_task(start_outcome_consumer())
 
         yield
+        if app.state.cache._redis_client:
+            await app.state.cache._redis_client.aclose()
 
         # Graceful shutdown: cancel the consumer task
         consumer_task.cancel()
@@ -56,6 +56,8 @@ def create_app() -> FastAPI:
         lifespan=lifespan
     )
 
+    from app.middleware.request_id import RequestIdMiddleware
+    app.add_middleware(RequestIdMiddleware)
     # Instrument Prometheus Metrics
     Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 

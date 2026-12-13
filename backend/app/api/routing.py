@@ -16,6 +16,7 @@ class RoutingExplainRequest(BaseModel):
 @router.post("/explain", response_model=ModelSelection)
 async def explain_routing(
     request: RoutingExplainRequest,
+    model_selector: ModelSelectionAgent = Depends(),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -23,7 +24,6 @@ async def explain_routing(
     Passes an intent and budget through the transparent routing waterfall
     and returns a trace of how each model was scored, ranked, or dropped.
     """
-    model_selector = ModelSelectionAgent()
     selection = await model_selector.execute(
         db=db, 
         intent_data=request.intent, 
