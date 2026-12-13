@@ -26,6 +26,13 @@ class RoutingLog(Base):
     
     created_at = Column(DateTime, default=utcnow_naive)
 
+class RoutingOutcome(Base):
+    __tablename__ = "routing_outcomes"
+
+    log_id = Column(String, ForeignKey("routing_logs.id", ondelete="CASCADE"), primary_key=True)
+    success = Column(Boolean, nullable=False)
+
+
 class ModelBenchmarks(Base):
     __tablename__ = "model_benchmarks"
 

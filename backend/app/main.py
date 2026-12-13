@@ -10,15 +10,15 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.config.settings import settings
 from app.api.api_v1 import api_router
-from app.config.logger import setup_logging
-from app.cache.semantic_cache import SemanticCacheManager
+from app.config.logger import logger, setup_logging
+from app.cache.semantic_cache import get_semantic_cache
 
 def create_app() -> FastAPI:
     # Initialize Loguru
     setup_logging()
     
     # Initialize Semantic Cache
-    cache_manager = SemanticCacheManager()
+    cache_manager = get_semantic_cache()
     cache_manager.initialize_cache()
 
     @asynccontextmanager
@@ -202,6 +202,17 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # Validation errors can include the original input, including a submitted API key.
+    from fastapi.exceptions import RequestValidationError
+    from fastapi.exception_handlers import request_validation_exception_handler
+    from fastapi.responses import JSONResponse
+
+    @app.exception_handler(RequestValidationError)
+    async def redact_credentials(request, exc):
+        if request.url.path.startswith("/api/v1/registry/personal"):
+            return JSONResponse(status_code=422, content={"detail": "Check the provider, model ID and API key."})
+        return await request_validation_exception_handler(request, exc)
 
     # Include the main API router
     app.include_router(api_router, prefix="/api/v1")

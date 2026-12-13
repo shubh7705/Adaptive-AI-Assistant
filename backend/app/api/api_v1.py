@@ -4,7 +4,10 @@ from app.api.analytics import router as analytics_router
 from app.api.chat import router as chat_router
 from app.api.routing import router as routing_router
 
+from app.api.personal_models import router as personal_router
+
 api_router = APIRouter()
+api_router.include_router(personal_router, prefix="/registry/personal", tags=["personal models"])
 
 api_router.include_router(registry_router, prefix="/registry", tags=["registry"])
 api_router.include_router(analytics_router, prefix="/analytics", tags=["analytics"])

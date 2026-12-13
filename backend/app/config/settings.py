@@ -1,4 +1,4 @@
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
@@ -29,6 +29,7 @@ class Settings(BaseSettings):
 
     # AI Provider API Keys
     OPENROUTER_API_KEY: Optional[str] = None
+    MODEL_KEY_ENCRYPTION_KEY: Optional[SecretStr] = None
     GOOGLE_API_KEY: Optional[str] = None
     OPENAI_API_KEY: Optional[str] = None
     DEEPSEEK_API_KEY: Optional[str] = None
@@ -50,6 +51,11 @@ class Settings(BaseSettings):
     LAYA_ENABLED: bool = True
     LAYA_CONFIDENCE_THRESHOLD: float = 0.70    # Confidence cutoff below which embedding anchors are used
     LAYA_MODEL_NAME: str = "convaiinnovations/laya"
+
+    # Semantic Cache configuration
+    SEMANTIC_CACHE_ENABLED: bool = True
+    SEMANTIC_CACHE_THRESHOLD: float = 0.88     # Cosine similarity threshold for cache hits (0.88-0.90)
+    SEMANTIC_CACHE_TTL_SECONDS: int = 86400    # Default TTL for cached responses (24 hours)
 
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"),
