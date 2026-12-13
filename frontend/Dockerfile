@@ -4,10 +4,11 @@ WORKDIR /app
 
 # Install dependencies
 COPY package.json package-lock.json* ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --fetch-retries=4 --fetch-timeout=300000
 
 # Copy source code and build
 COPY . .
+ARG NEXT_PUBLIC_API_URL=http://localhost:8000
 RUN npm run build
 
 # Stage 2: Production server
