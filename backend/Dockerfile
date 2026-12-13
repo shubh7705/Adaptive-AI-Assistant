@@ -3,7 +3,7 @@
 # ==============================================================================
 
 # Stage 1: Runtime Base (Debian Bookworm Slim for glibc compatibility)
-FROM python:3.11-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 # Avoid interactive prompts during apt installs
 ENV DEBIAN_FRONTEND=noninteractive \
