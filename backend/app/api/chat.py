@@ -1,4 +1,5 @@
 import base64
+from app.schemas.events import ChatEvent
 from typing import Optional
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, field_validator
@@ -56,7 +57,18 @@ class ChatRequest(BaseModel):
         return value
 
 
-@router.post("/stream", dependencies=[Depends(write_origin), Depends(limit_paid_calls)])
+@router.post(
+    response_model=None,
+    responses={
+        200: {
+            "description": "SSE data frames. JSON meta, token, fallback, error, then done.",
+            "model": ChatEvent,
+            "content": {"text/event-stream": {}},
+        }
+    },
+    path="/stream",
+    dependencies=[Depends(write_origin), Depends(limit_paid_calls)],
+)
 async def stream_chat_endpoint(
     request: ChatRequest,
     http_request: Request,

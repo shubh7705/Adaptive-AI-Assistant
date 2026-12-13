@@ -22,7 +22,7 @@ export default function ModelsRegistry() {
 
   const fetchModels = () => {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-    fetch(`${apiUrl}/api/v1/registry/`)
+    fetch(`${apiUrl}/api/v1/registry`)
       .then(res => res.json())
       .then(data => {
         setModels(Array.isArray(data) ? data : [])

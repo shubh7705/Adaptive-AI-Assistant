@@ -42,7 +42,7 @@ export default function Chat() {
       if (saved) setMessages(saved.messages)
       try {
         const [system, personal] = await Promise.all([
-          fetch(api + '/api/v1/registry/', { signal: abort.signal }),
+          fetch(api + '/api/v1/registry', { signal: abort.signal }),
           fetch(api + '/api/v1/registry/personal', { credentials: 'include', cache: 'no-store', signal: abort.signal })
         ])
         if (!system.ok || !personal.ok) throw new Error()
@@ -84,7 +84,9 @@ export default function Chat() {
       if (!line) return
       const data = line.slice(5).trim()
       if (data === '[DONE]') return
-      const part = JSON.parse(data)
+      let part
+      try { part = JSON.parse(data) } catch { throw new Error('Invalid stream event.') }
+      if (part.type === 'done') return
       if (part.model) answer.model = part.model
       if (part.token) answer.content += part.token
       if (part.error) answer.content += '\n\n' + part.error

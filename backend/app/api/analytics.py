@@ -7,7 +7,7 @@ from sqlalchemy import Integer
 from app.database.session import get_db
 from app.models.analytics import RoutingLog, RoutingOutcome
 from app.models.registry import ModelRegistry
-from app.schemas.analytics import DashboardSummary, RoutingDistribution
+from app.schemas.analytics import DashboardSummary, RoutingDistribution, ProviderCost, TimeSample
 
 from app.services.browser_owner import browser_id, owner_digest
 
@@ -68,13 +68,9 @@ async def get_routing_distribution(
     
     distribution = {row[0]: row[1] for row in result.all()}
     
-    if not distribution:
-        # Mock data if empty for frontend testing
-        distribution = {"deepseek-chat-v3-0324": 0, "gemma-3-12b-it": 0}
-        
     return RoutingDistribution(distribution=distribution)
 
-@router.get("/cost-by-provider")
+@router.get("/cost-by-provider", response_model=list[ProviderCost])
 async def get_cost_by_provider(
     owner: str = Depends(browser_id),
     db: AsyncSession = Depends(get_db),
@@ -91,12 +87,9 @@ async def get_cost_by_provider(
     result = await db.execute(stmt.where(RoutingLog.owner == owner_digest(owner)))
     
     data = [{"provider": row[0].capitalize() if row[0] else "Unknown", "cost": round(row[1], 4)} for row in result.all()]
-    if not data:
-        data = [{"provider": "Google", "cost": 0.0}]
-        
     return data
 
-@router.get("/time-series")
+@router.get("/time-series", response_model=list[TimeSample])
 async def get_time_series(
     owner: str = Depends(browser_id),
     db: AsyncSession = Depends(get_db),
@@ -116,8 +109,5 @@ async def get_time_series(
             "tokens": log.total_tokens,
             "cost": round(log.estimated_cost, 4)
         })
-        
-    if not data:
-        data = [{"time": "00:00:00", "tokens": 0, "cost": 0.0}]
         
     return data

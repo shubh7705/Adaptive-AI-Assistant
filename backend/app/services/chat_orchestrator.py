@@ -1,3 +1,4 @@
+from app.schemas.events import frames
 from app.config.settings import settings
 import asyncio
 import hashlib
@@ -54,7 +55,7 @@ class ChatOrchestrator:
         ).hexdigest()
 
         def stream_response(events):
-            response = StreamingResponse(events, media_type="text/event-stream")
+            response = StreamingResponse(frames(events), media_type="text/event-stream")
             remember_browser(response, http_request, user_id)
             return response
 
