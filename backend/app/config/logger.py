@@ -15,6 +15,7 @@ def setup_logging():
         sys.stdout,
         format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
         level="DEBUG" if settings.DEBUG else "INFO",
+        diagnose=False,
         enqueue=True, # Async safe
     )
 
@@ -27,6 +28,7 @@ def setup_logging():
         retention="10 days",
         format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
         level="INFO",
+        diagnose=False,
         enqueue=True,
         compression="zip"
     )

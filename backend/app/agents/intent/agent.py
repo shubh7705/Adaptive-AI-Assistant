@@ -113,7 +113,7 @@ class IntentAgent:
         try:
             self._laya_service = LayaService()
         except Exception as e:
-            logger.warning(f"Could not initialize LayaService: {e}. Will rely on ChromaDB anchors.")
+            logger.warning(f"Could not initialize LayaService: {type(e).__name__}. Will rely on ChromaDB anchors.")
             self._laya_service = None
 
     def _initialize_chroma(self):
@@ -147,7 +147,7 @@ class IntentAgent:
                         dataset = json.load(f)
                     logger.info(f"Loaded {len(dataset)} examples from {dataset_path.name}")
                 except Exception as e:
-                    logger.exception(f"Error reading dataset file {dataset_path}: {e}")
+                    logger.exception(f"Error reading dataset file {dataset_path}: {type(e).__name__}")
                     dataset = FALLBACK_ANCHORS
             else:
                 logger.warning(f"Dataset not found at {dataset_path}, using fallback anchors.")
@@ -222,8 +222,8 @@ class IntentAgent:
                         logger.info(f"{reason}. Falling back to ChromaDB anchor search.")
                         return await self._execute_chroma_fallback(query, fallback_reason=reason)
             except Exception as e:
-                logger.warning(f"Laya classification failed with error: {e}. Falling back to ChromaDB.")
-                return await self._execute_chroma_fallback(query, fallback_reason=f"Laya error: {e}")
+                logger.warning(f"Laya classification failed with error: {type(e).__name__}. Falling back to ChromaDB.")
+                return await self._execute_chroma_fallback(query, fallback_reason=f"Laya error: {type(e).__name__}")
 
         # --- Stage 2: ChromaDB Fallback / Standalone ---
         return await self._execute_chroma_fallback(query)
@@ -262,7 +262,7 @@ class IntentAgent:
 
         except Exception as e:
             logger.exception("Semantic Anchor Search failed")
-            raise ValueError(f"Failed to execute semantic intent detection: {e}") from e
+            raise ValueError(f"Failed to execute semantic intent detection: {type(e).__name__}") from e
 
     def _resolve_task(self, results: dict) -> tuple[str, float, str]:
         """

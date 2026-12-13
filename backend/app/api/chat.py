@@ -3,11 +3,13 @@ import hashlib
 import json
 import time
 from typing import Optional
-from app.services.browser_owner import browser_id, remember_browser
+from app.services.browser_owner import browser_id, remember_browser, owner_digest
+from app.services.access import limit_paid_calls
+from app.api.personal_models import write_origin
 from app.api.personal_models import owned_model, unlock
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
 import base64
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.future import select
@@ -52,7 +54,7 @@ class ChatRequest(BaseModel):
             raise ValueError("Expected a JPEG or PNG attachment")
         return value
 
-@router.post("/stream")
+@router.post("/stream", dependencies=[Depends(write_origin), Depends(limit_paid_calls)])
 async def stream_chat_endpoint(
     request: ChatRequest,
     http_request: Request,
@@ -61,7 +63,7 @@ async def stream_chat_endpoint(
     """
     Accepts a user query, checks semantic cache, or orchestrates intent/routing and streams back the LLM response.
     """
-    logger.info(f"Received query: {request.query}")
+
     
     user_id = browser_id(http_request)
     memory_store = RedisMemoryStore()
@@ -91,6 +93,7 @@ async def stream_chat_endpoint(
 
                 # Record Cache-Hit Routing Log in database
                 cache_log = RoutingLog(
+                    owner=owner_digest(user_id),
                     model_id=cached_model_id,
                     intent_detected=cached_entry.get("metadata", {}).get("intent", "cached"),
                     complexity_score="low",
@@ -123,7 +126,7 @@ async def stream_chat_endpoint(
 
                 return stream_response(cached_stream())
         except Exception as e:
-            logger.warning(f"SemanticCache check error: {e}. Falling through to live routing.")
+            logger.warning(f"SemanticCache check error: {type(e).__name__}. Falling through to live routing.")
 
     model_name = "gemini-2.5-flash"
     provider = "google"
@@ -168,7 +171,7 @@ async def stream_chat_endpoint(
             intent_data = await intent_agent.execute(request.query)
             logger.info(f"INTENT SUCCESS: {intent_data}")
         except Exception as e:
-            logger.error(f"INTENT FAILED: {e}")
+            logger.error(f"INTENT FAILED: {type(e).__name__}")
             # Fallback intent if analysis fails
             from app.schemas.intent import IntentClassification
             intent_data = IntentClassification(
@@ -189,7 +192,7 @@ async def stream_chat_endpoint(
         try:
             cost_data = CostOptimizationAgent().execute(request.query, intent_data)
         except Exception as e:
-            logger.warning(f"Cost optimization failed: {e}. Using conservative fallback.")
+            logger.warning(f"Cost optimization failed: {type(e).__name__}. Using conservative fallback.")
             cost_data = CostOptimization(
                 estimated_tokens=500,
                 recommended_tier=intent_data.recommended_tier,
@@ -211,7 +214,7 @@ async def stream_chat_endpoint(
             runner_ups = selection.runner_ups or []
             logger.info(f"MODEL SELECTION SUCCESS: {model_name} (provider: {provider})")
         except Exception as e:
-            logger.error(f"MODEL SELECTION FAILED: {e}")
+            logger.error(f"MODEL SELECTION FAILED: {type(e).__name__}")
             # Fallback if no models in DB or selection fails
             if request.image:
                 raise HTTPException(503, "No vision model available.") from e
@@ -225,6 +228,7 @@ async def stream_chat_endpoint(
         model_id = result.scalars().first()
         
     new_log = RoutingLog(
+        owner=owner_digest(user_id),
         model_id=model_id,
         intent_detected=intent_task,
         complexity_score=intent_complexity,
@@ -242,7 +246,9 @@ async def stream_chat_endpoint(
         if prepared_fallback is None:
             db.add(RoutingOutcome(log_id=routing_log_id, success=False))
             await db.commit()
-            raise HTTPException(status_code=503, detail="No configured provider is available for this request.")
+            response = JSONResponse(status_code=503, content={"detail": "No configured provider is available for this request."})
+            remember_browser(response, http_request, user_id)
+            return response
     await db.commit()
 
     async def instrumented_stream():
@@ -303,7 +309,7 @@ async def stream_chat_endpoint(
                             metadata={"intent": intent_task, "complexity": intent_complexity}
                         )
                     except Exception as cache_save_err:
-                        logger.warning(f"Failed to save response to semantic cache: {cache_save_err}")
+                        logger.warning(f"Failed to save response to semantic cache: {type(cache_save_err).__name__}")
 
             # A model can disappear between selection and streaming; telemetry must not break the response.
             try:
@@ -342,6 +348,6 @@ async def stream_chat_endpoint(
                             cost=estimated_cost,
                         )
             except Exception as exc:
-                logger.warning(f"Failed to finalize routing telemetry: {exc}")
+                logger.warning(f"Failed to finalize routing telemetry: {type(exc).__name__}")
 
     return stream_response(instrumented_stream())

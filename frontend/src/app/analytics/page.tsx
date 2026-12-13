@@ -18,14 +18,11 @@ export default function AnalyticsDashboard() {
     const fetchAnalytics = async () => {
       try {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-        const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
-        const headers: Record<string, string> = {}
-        if (token) headers['Authorization'] = `Bearer ${token}`
 
         const [summaryRes, timeSeriesRes, providerRes] = await Promise.all([
-          fetch(`${apiUrl}/api/v1/analytics/summary`, { headers }),
-          fetch(`${apiUrl}/api/v1/analytics/time-series`, { headers }),
-          fetch(`${apiUrl}/api/v1/analytics/cost-by-provider`, { headers })
+          fetch(`${apiUrl}/api/v1/analytics/summary`, { credentials: 'include' }),
+          fetch(`${apiUrl}/api/v1/analytics/time-series`, { credentials: 'include' }),
+          fetch(`${apiUrl}/api/v1/analytics/cost-by-provider`, { credentials: 'include' })
         ])
 
         if (!summaryRes.ok || !timeSeriesRes.ok || !providerRes.ok) throw new Error('Analytics request failed')

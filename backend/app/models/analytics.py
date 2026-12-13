@@ -5,6 +5,7 @@ from app.utils.time import UTCDateTime, utcnow
 
 class RoutingLog(Base):
     __tablename__ = "routing_logs"
+    owner = Column(String(64), index=True)
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     conversation_id = Column(String, ForeignKey("conversations.id", ondelete="CASCADE"), nullable=True)

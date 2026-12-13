@@ -75,7 +75,7 @@ class SemanticCacheManager:
         except Exception as e:
             self._redis_client = None
             self._redis_available = False
-            logger.warning(f"SemanticCache: Redis unavailable ({e}). Using in-memory fallback for Tier 1.")
+            logger.warning(f"SemanticCache: Redis unavailable ({type(e).__name__}). Using in-memory fallback for Tier 1.")
 
     def _init_vector_store(self):
         try:
@@ -102,7 +102,7 @@ class SemanticCacheManager:
             count = self._collection.count()
             logger.info(f"SemanticCache: Initialized vector store with {count} cached entries.")
         except Exception as e:
-            logger.warning(f"SemanticCache: Vector store initialization failed: {e}. Semantic matching disabled.")
+            logger.warning(f"SemanticCache: Vector store initialization failed: {type(e).__name__}. Semantic matching disabled.")
             self._collection = None
             self._embedder = None
 
@@ -117,7 +117,7 @@ class SemanticCacheManager:
 
             set_llm_cache(InMemoryCache())
         except Exception as e:
-            logger.warning(f"SemanticCache: LangChain global cache setup note: {e}")
+            logger.warning(f"SemanticCache: LangChain global cache setup note: {type(e).__name__}")
 
     @staticmethod
     def _normalize_query(query: str) -> str:
@@ -151,7 +151,7 @@ class SemanticCacheManager:
                 if raw:
                     exact_entry = json.loads(raw)
             except Exception as e:
-                logger.warning(f"SemanticCache: Redis exact lookup failed: {e}")
+                logger.warning(f"SemanticCache: Redis exact lookup failed: {type(e).__name__}")
 
         if not exact_entry and query_hash in self._memory_exact_cache:
             entry = self._memory_exact_cache[query_hash]
@@ -210,7 +210,7 @@ class SemanticCacheManager:
                             "cached_query": cached_query,
                         }
             except Exception as e:
-                logger.warning(f"SemanticCache: Semantic vector lookup failed: {e}")
+                logger.warning(f"SemanticCache: Semantic vector lookup failed: {type(e).__name__}")
 
         self._misses += 1
         return None
@@ -262,7 +262,7 @@ class SemanticCacheManager:
                     json.dumps(entry_data)
                 )
             except Exception as e:
-                logger.warning(f"SemanticCache: Redis exact save failed: {e}")
+                logger.warning(f"SemanticCache: Redis exact save failed: {type(e).__name__}")
 
         # In-memory store (capped at 1000 items)
         if len(self._memory_exact_cache) > 1000:
@@ -282,7 +282,7 @@ class SemanticCacheManager:
                     metadatas=[meta]
                 )
             except Exception as e:
-                logger.warning(f"SemanticCache: Vector store upsert failed: {e}")
+                logger.warning(f"SemanticCache: Vector store upsert failed: {type(e).__name__}")
 
         logger.info(f"SemanticCache [SAVED]: Query hash {query_hash[:8]} cached successfully.")
         return True
@@ -296,7 +296,7 @@ class SemanticCacheManager:
                 if keys:
                     await self._redis_client.delete(*keys)
             except Exception as e:
-                logger.warning(f"SemanticCache: Redis clear error: {e}")
+                logger.warning(f"SemanticCache: Redis clear error: {type(e).__name__}")
 
         if self._collection:
             try:
@@ -308,7 +308,7 @@ class SemanticCacheManager:
                     metadata={"hnsw:space": "cosine"}
                 )
             except Exception as e:
-                logger.warning(f"SemanticCache: Chroma clear error: {e}")
+                logger.warning(f"SemanticCache: Chroma clear error: {type(e).__name__}")
 
         self._exact_hits = 0
         self._semantic_hits = 0

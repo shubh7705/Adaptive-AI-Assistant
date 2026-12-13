@@ -94,7 +94,7 @@ class StreamingService:
                 yield "data: [DONE]\n\n"
                 return
             from app.config.logger import logger
-            logger.error(f"Primary model {self.model_name} failed: {e}. Executing fallback routing...")
+            logger.error(f"Primary model {self.model_name} failed: {type(e).__name__}. Executing fallback routing...")
             
             try:
                 fallback = None if image else prepared_fallback or self.find_fallback(fallback_candidates)
@@ -126,6 +126,6 @@ class StreamingService:
                 
                 yield "data: [DONE]\n\n"
             except Exception as fallback_e:
-                logger.error(f"Fallback routing failed: {fallback_e}")
+                logger.error(f"Fallback routing failed: {type(fallback_e).__name__}")
                 yield f"data: {json.dumps({'error': 'No model could complete the request. Check provider credentials and availability.'})}\n\n"
                 yield "data: [DONE]\n\n"

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.access import limit_paid_calls
 from app.config.settings import settings
 from app.database.session import get_db
 from app.models.registry import PersonalModel
@@ -59,8 +60,12 @@ async def owned_model(db, owner, model_id):
     return model
 
 
+
+
 def write_origin(request: Request):
     origin = request.headers.get("origin")
+    if not origin and request.headers.get("sec-fetch-site") == "cross-site":
+        raise HTTPException(403, "Origin required.")
     if origin and origin not in settings.CORS_ORIGINS and origin != str(request.base_url).rstrip("/"):
         raise HTTPException(403, "Unrecognized request origin.")
 
@@ -84,7 +89,7 @@ async def list_models(request: Request, response: Response, db: AsyncSession = D
         PersonalModel.owner == owner_digest(browser_id(request))).order_by(PersonalModel.name))).all()
 
 
-@router.post("", status_code=201, response_model=ModelView, dependencies=[Depends(write_origin)])
+@router.post("", status_code=201, response_model=ModelView, dependencies=[Depends(write_origin), Depends(limit_paid_calls)])
 async def add_model(data: Registration, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     owner = browser_id(request)
     digest = owner_digest(owner)
@@ -105,7 +110,7 @@ async def add_model(data: Registration, request: Request, response: Response, db
     return model
 
 
-@router.post("/{model_id}/check", response_model=ModelView, dependencies=[Depends(write_origin)])
+@router.post("/{model_id}/check", response_model=ModelView, dependencies=[Depends(write_origin), Depends(limit_paid_calls)])
 async def check(model_id: str, request: Request, db: AsyncSession = Depends(get_db)):
     model = await owned_model(db, browser_id(request), model_id)
     try:
@@ -121,7 +126,7 @@ async def check(model_id: str, request: Request, db: AsyncSession = Depends(get_
     return model
 
 
-@router.patch("/{model_id}", response_model=ModelView, dependencies=[Depends(write_origin)])
+@router.patch("/{model_id}", response_model=ModelView, dependencies=[Depends(write_origin), Depends(limit_paid_calls)])
 async def replace_key(model_id: str, data: KeyInput, request: Request, db: AsyncSession = Depends(get_db)):
     model = await owned_model(db, browser_id(request), model_id)
     model.encrypted_key = await validated_key(model.name, model.provider, data.api_key)

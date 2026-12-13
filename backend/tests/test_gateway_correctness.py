@@ -58,3 +58,11 @@ def test_vision_is_a_hard_constraint():
     intent = SimpleNamespace(task="vision", requires_tools=False)
     text = SimpleNamespace(id="text", is_active=True, supports_vision=False)
     assert not CapabilityFilter.filter([text], intent).models
+
+
+async def test_write_guards(client):
+    assert (await client.delete("/api/v1/registry/unknown")).status_code == 403
+    response = await client.post("/api/v1/chat/stream", json={"query": "hi"}, headers={"Origin": "https://other.invalid"})
+    assert response.status_code == 403
+    response = await client.post("/api/v1/chat/stream", json={"api_key": "sensitive-example"})
+    assert response.status_code == 422 and "sensitive-example" not in response.text

@@ -9,6 +9,8 @@ from app.models.analytics import ModelBenchmarks, ModelMetrics
 from app.schemas.registry import ModelRegistryCreate, ModelRegistryResponse
 from app.services.model_validator import validate_model_active
 
+from app.services.access import require_admin
+
 router = APIRouter()
 
 @router.get("/", response_model=List[ModelRegistryResponse])
@@ -35,7 +37,7 @@ async def get_all_models(db: AsyncSession = Depends(get_db)):
         ]
     return models
 
-@router.post("/", response_model=ModelRegistryResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/", dependencies=[Depends(require_admin)], response_model=ModelRegistryResponse, status_code=status.HTTP_201_CREATED)
 async def add_model(
     model_data: ModelRegistryCreate, 
     db: AsyncSession = Depends(get_db),
@@ -66,7 +68,7 @@ async def add_model(
     
     return new_model
 
-@router.delete("/{model_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{model_id}", dependencies=[Depends(require_admin)], status_code=status.HTTP_204_NO_CONTENT)
 async def delete_model(
     model_id: str,
     db: AsyncSession = Depends(get_db),

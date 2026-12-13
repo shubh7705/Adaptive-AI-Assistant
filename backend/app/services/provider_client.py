@@ -9,6 +9,8 @@ def provider_client(name: str, provider: str, *, api_key=None, probe=False):
     key = defaults.get(provider) if api_key is None else api_key
     if not key:
         return None
+    if hasattr(key, "get_secret_value"):
+        key = key.get_secret_value()
     options = {"streaming": not probe, "cache": False}
     if probe:
         options.update(max_tokens=16, max_retries=0, timeout=15)

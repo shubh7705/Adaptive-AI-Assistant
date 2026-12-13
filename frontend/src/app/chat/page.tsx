@@ -91,10 +91,9 @@ export default function Chat() {
       render(true)
     }
     try {
-      const token = localStorage.getItem('auth_token')
       const res = await fetch(api + '/api/v1/chat/stream', {
         method: 'POST', credentials: 'include', signal: abort.signal,
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query, ...(image ? { image } : {}), session_id: chatId, ...(model ? { manual_model_id: model } : {}) })
       })
       if (!res.ok || !res.body) {

@@ -14,13 +14,10 @@ export default function Dashboard() {
     const fetchAnalytics = async () => {
       try {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-        const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
-        const headers: Record<string, string> = {}
-        if (token) headers['Authorization'] = `Bearer ${token}`
 
         const [summaryRes, distRes] = await Promise.all([
-          fetch(`${apiUrl}/api/v1/analytics/summary`, { headers }),
-          fetch(`${apiUrl}/api/v1/analytics/routing-distribution`, { headers })
+          fetch(`${apiUrl}/api/v1/analytics/summary`, { credentials: 'include' }),
+          fetch(`${apiUrl}/api/v1/analytics/routing-distribution`, { credentials: 'include' })
         ])
 
         if (!summaryRes.ok || !distRes.ok) throw new Error('Analytics request failed')

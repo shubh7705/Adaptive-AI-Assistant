@@ -6,7 +6,7 @@ from app.database.session import engine
 from app.database.base import Base
 import app.models.registry  # noqa: F401
 import app.models.chat      # noqa: F401
-import app.models.user      # noqa: F401
+
 import app.models.analytics # noqa: F401
 
 @pytest_asyncio.fixture(scope="session", autouse=True)

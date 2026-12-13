@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
         # Import models so they are registered with Base
         from app.models.registry import ModelRegistry
         from app.models.chat import Conversation, Message  # noqa: F401 - register metadata
-        from app.models.user import User  # noqa: F401 - register metadata
+        settings.validate_deployment()
         from app.models.analytics import ModelBenchmarks, ModelMetrics
         
         from sqlalchemy.future import select
@@ -171,7 +171,7 @@ def create_app() -> FastAPI:
             from app.agents.intent.agent import IntentAgent
             IntentAgent()
         except Exception as e:
-            logger.warning(f"Could not preload IntentAgent in lifespan: {e}")
+            logger.warning(f"Could not preload IntentAgent in lifespan: {type(e).__name__}")
 
         # Start the async outcome consumer background task.
         # It reads from Redis Streams and updates MetricsService + HistoryService
@@ -211,14 +211,14 @@ def create_app() -> FastAPI:
 
     # Validation errors can include the original input, including a submitted API key.
     from fastapi.exceptions import RequestValidationError
-    from fastapi.exception_handlers import request_validation_exception_handler
+
     from fastapi.responses import JSONResponse
 
     @app.exception_handler(RequestValidationError)
     async def redact_credentials(request, exc):
         if request.url.path.startswith("/api/v1/registry/personal"):
             return JSONResponse(status_code=422, content={"detail": "Check the provider, model ID and API key."})
-        return await request_validation_exception_handler(request, exc)
+        return JSONResponse(status_code=422, content={"detail": "Invalid request."})
 
     # Include the main API router
     app.include_router(api_router, prefix="/api/v1")

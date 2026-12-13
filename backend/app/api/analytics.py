@@ -9,10 +9,13 @@ from app.models.analytics import RoutingLog, RoutingOutcome
 from app.models.registry import ModelRegistry
 from app.schemas.analytics import DashboardSummary, RoutingDistribution
 
+from app.services.browser_owner import browser_id, owner_digest
+
 router = APIRouter()
 
 @router.get("/summary", response_model=DashboardSummary)
 async def get_dashboard_summary(
+    owner: str = Depends(browser_id),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -28,7 +31,7 @@ async def get_dashboard_summary(
         func.sum(RoutingLog.total_tokens).label("total_tokens"),
         func.avg(func.cast(RoutingOutcome.success, Integer)).label("success_fraction"),
     ).outerjoin(RoutingOutcome, RoutingOutcome.log_id == RoutingLog.id)
-    result = await db.execute(stmt)
+    result = await db.execute(stmt.where(RoutingLog.owner == owner_digest(owner)))
     row = result.one()
     
     total_requests = row.total_requests or 0
@@ -48,6 +51,7 @@ async def get_dashboard_summary(
 
 @router.get("/routing-distribution", response_model=RoutingDistribution)
 async def get_routing_distribution(
+    owner: str = Depends(browser_id),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -60,7 +64,7 @@ async def get_routing_distribution(
         .join(ModelRegistry, RoutingLog.model_id == ModelRegistry.id)
         .group_by(ModelRegistry.name)
     )
-    result = await db.execute(stmt)
+    result = await db.execute(stmt.where(RoutingLog.owner == owner_digest(owner)))
     
     distribution = {row[0]: row[1] for row in result.all()}
     
@@ -72,6 +76,7 @@ async def get_routing_distribution(
 
 @router.get("/cost-by-provider")
 async def get_cost_by_provider(
+    owner: str = Depends(browser_id),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -83,7 +88,7 @@ async def get_cost_by_provider(
         .join(ModelRegistry, RoutingLog.model_id == ModelRegistry.id)
         .group_by(ModelRegistry.provider)
     )
-    result = await db.execute(stmt)
+    result = await db.execute(stmt.where(RoutingLog.owner == owner_digest(owner)))
     
     data = [{"provider": row[0].capitalize() if row[0] else "Unknown", "cost": round(row[1], 4)} for row in result.all()]
     if not data:
@@ -93,13 +98,14 @@ async def get_cost_by_provider(
 
 @router.get("/time-series")
 async def get_time_series(
+    owner: str = Depends(browser_id),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Returns the latest 20 routing logs formatted for a time-series chart.
     """
     stmt = select(RoutingLog).order_by(RoutingLog.created_at.desc()).limit(20)
-    result = await db.execute(stmt)
+    result = await db.execute(stmt.where(RoutingLog.owner == owner_digest(owner)))
     logs = result.scalars().all()
     logs.reverse() # Chronological order
     
