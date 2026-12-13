@@ -1,5 +1,6 @@
 'use client'
 
+import { api } from '@/lib/api'
 import { useState, useEffect } from 'react'
 import { Activity, DollarSign, Zap, Database, TrendingUp, BarChart3, Loader2, type LucideIcon } from 'lucide-react'
 import {
@@ -17,21 +18,9 @@ export default function AnalyticsDashboard() {
   useEffect(() => {
     const fetchAnalytics = async () => {
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-        const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
-        const headers: Record<string, string> = {}
-        if (token) headers['Authorization'] = `Bearer ${token}`
-
-        const [summaryRes, timeSeriesRes, providerRes] = await Promise.all([
-          fetch(`${apiUrl}/api/v1/analytics/summary`, { headers }),
-          fetch(`${apiUrl}/api/v1/analytics/time-series`, { headers }),
-          fetch(`${apiUrl}/api/v1/analytics/cost-by-provider`, { headers })
+        const [summaryData, timeSeriesData, providerJson] = await Promise.all([
+          api.summary(), api.samples(), api.costs()
         ])
-
-        if (!summaryRes.ok || !timeSeriesRes.ok || !providerRes.ok) throw new Error('Analytics request failed')
-        const summaryData: { total_tokens?: number; total_cost_usd?: number; cache_hit_rate?: number; avg_latency_ms?: number } = await summaryRes.json()
-        const timeSeriesData: Array<{ time: string; tokens: number; cost: number }> = await timeSeriesRes.json()
-        const providerJson: Array<{ provider: string; cost: number }> = await providerRes.json()
 
         setStats([
           { name: 'Total Tokens', value: (summaryData.total_tokens ?? 0).toLocaleString(), change: '', icon: Database, color: 'text-blue-400' },

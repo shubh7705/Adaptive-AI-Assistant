@@ -11,3 +11,14 @@ class DashboardSummary(BaseModel):
 
 class RoutingDistribution(BaseModel):
     distribution: Dict[str, int] # e.g. {"deepseek-chat": 45, "gemma": 20}
+
+
+class ProviderCost(BaseModel):
+    provider: str
+    cost: float
+
+
+class TimeSample(BaseModel):
+    time: str
+    tokens: int
+    cost: float

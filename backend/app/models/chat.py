@@ -1,9 +1,8 @@
-from sqlalchemy import Column, String, Text, Integer, ForeignKey, DateTime, JSON
+from sqlalchemy import Column, String, Text, Integer, ForeignKey, JSON
 from sqlalchemy.orm import relationship
 import uuid
-from datetime import datetime, timezone
 from app.database.base import Base
-from app.utils.time import utcnow_naive
+from app.utils.time import UTCDateTime, utcnow
 
 class Conversation(Base):
     __tablename__ = "conversations"
@@ -13,8 +12,8 @@ class Conversation(Base):
     title = Column(String, nullable=True)
     summary = Column(JSON, nullable=True)
     
-    created_at = Column(DateTime, default=utcnow_naive)
-    updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
+    created_at = Column(UTCDateTime, default=utcnow)
+    updated_at = Column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     messages = relationship("Message", back_populates="conversation", cascade="all, delete-orphan")
 
@@ -28,6 +27,6 @@ class Message(Base):
     tool_calls = Column(JSON, nullable=True)
     token_count = Column(Integer, default=0)
     
-    created_at = Column(DateTime, default=utcnow_naive)
+    created_at = Column(UTCDateTime, default=utcnow)
 
     conversation = relationship("Conversation", back_populates="messages")

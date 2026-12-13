@@ -1,12 +1,9 @@
 import os
 import json
 import asyncio
-import threading
 from pathlib import Path
 from collections import defaultdict
 
-import chromadb
-from sentence_transformers import SentenceTransformer
 from app.schemas.intent import IntentClassification
 from app.config.logger import logger
 from app.config.settings import settings
@@ -89,39 +86,24 @@ class IntentAgent:
        anchor voting if Laya confidence is below settings.LAYA_CONFIDENCE_THRESHOLD,
        if Laya returns 'unknown', or if Laya is disabled/encounters an error.
     """
-    _instance = None
-    _init_lock = threading.Lock()
-
-    _chroma_client = None
-    _collection = None
-    _model = None
-    _laya_service = None
-
-    def __new__(cls):
-        # Double-checked locking so concurrent first-callers can't race to
-        # build two separate collections/models.
-        if cls._instance is None:
-            with cls._init_lock:
-                if cls._instance is None:
-                    instance = super().__new__(cls)
-                    instance._initialize_chroma()
-                    instance._initialize_laya()
-                    cls._instance = instance
-        return cls._instance
+    def __init__(self, embedder=None):
+        self._model = embedder
+        self._initialize_chroma()
+        self._initialize_laya()
 
     def _initialize_laya(self):
         try:
             self._laya_service = LayaService()
         except Exception as e:
-            logger.warning(f"Could not initialize LayaService: {e}. Will rely on ChromaDB anchors.")
+            logger.warning(f"Could not initialize LayaService: {type(e).__name__}. Will rely on ChromaDB anchors.")
             self._laya_service = None
 
     def _initialize_chroma(self):
+        import chromadb
         logger.info("Initializing Semantic Anchor Search (ChromaDB)...")
-        try:
-            self._model = SentenceTransformer('all-MiniLM-L6-v2', local_files_only=True)
-        except Exception:
-            self._model = SentenceTransformer('all-MiniLM-L6-v2')
+        if self._model is None:
+            from sentence_transformers import SentenceTransformer
+            self._model = SentenceTransformer("all-MiniLM-L6-v2")
 
         current_dir = Path(__file__).resolve().parent
         backend_root = current_dir.parents[2]
@@ -147,7 +129,7 @@ class IntentAgent:
                         dataset = json.load(f)
                     logger.info(f"Loaded {len(dataset)} examples from {dataset_path.name}")
                 except Exception as e:
-                    logger.exception(f"Error reading dataset file {dataset_path}: {e}")
+                    logger.exception(f"Error reading dataset file {dataset_path}: {type(e).__name__}")
                     dataset = FALLBACK_ANCHORS
             else:
                 logger.warning(f"Dataset not found at {dataset_path}, using fallback anchors.")
@@ -222,8 +204,8 @@ class IntentAgent:
                         logger.info(f"{reason}. Falling back to ChromaDB anchor search.")
                         return await self._execute_chroma_fallback(query, fallback_reason=reason)
             except Exception as e:
-                logger.warning(f"Laya classification failed with error: {e}. Falling back to ChromaDB.")
-                return await self._execute_chroma_fallback(query, fallback_reason=f"Laya error: {e}")
+                logger.warning(f"Laya classification failed with error: {type(e).__name__}. Falling back to ChromaDB.")
+                return await self._execute_chroma_fallback(query, fallback_reason=f"Laya error: {type(e).__name__}")
 
         # --- Stage 2: ChromaDB Fallback / Standalone ---
         return await self._execute_chroma_fallback(query)
@@ -262,7 +244,7 @@ class IntentAgent:
 
         except Exception as e:
             logger.exception("Semantic Anchor Search failed")
-            raise ValueError(f"Failed to execute semantic intent detection: {e}") from e
+            raise ValueError(f"Failed to execute semantic intent detection: {type(e).__name__}") from e
 
     def _resolve_task(self, results: dict) -> tuple[str, float, str]:
         """

@@ -12,14 +12,14 @@ from app.database.session import db_url
 from app.database.base import Base
 import app.models.registry
 import app.models.chat
-import app.models.analytics
+import app.models.analytics  # noqa: F401 - register metadata
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
 
 # Dynamically set the database URL to match the app's configuration
-config.set_main_option("sqlalchemy.url", db_url)
+config.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

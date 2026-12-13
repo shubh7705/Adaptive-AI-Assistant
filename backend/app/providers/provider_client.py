@@ -9,6 +9,8 @@ def provider_client(name: str, provider: str, *, api_key=None, probe=False):
     key = defaults.get(provider) if api_key is None else api_key
     if not key:
         return None
+    if hasattr(key, "get_secret_value"):
+        key = key.get_secret_value()
     options = {"streaming": not probe, "cache": False}
     if probe:
         options.update(max_tokens=16, max_retries=0, timeout=15)
@@ -17,4 +19,6 @@ def provider_client(name: str, provider: str, *, api_key=None, probe=False):
     urls = {"groq": "https://api.groq.com/openai/v1", "openrouter": "https://openrouter.ai/api/v1"}
     if provider == "openrouter" and not probe:
         options["max_tokens"] = 2000
+    if not probe:
+        options["stream_usage"] = True
     return ChatOpenAI(model=name, api_key=key, base_url=urls[provider], **options)

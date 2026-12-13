@@ -49,7 +49,7 @@ class ScoringService:
 
         # 3. Penalties (Max 40 points total)
         # Cost Penalty (Max 10 points)
-        cost_ratio = model.cost_per_1k_tokens / max_eligible_cost if max_eligible_cost > 0 else 0.0
+        cost_ratio = model.input_rate / max_eligible_cost if max_eligible_cost > 0 else 0.0
         cost_penalty = min(cost_ratio * weights.cost * 10.0, 10.0)
         
         # Latency Penalty (Max 10 points)

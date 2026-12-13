@@ -1,6 +1,6 @@
 import asyncio
 
-from app.services.provider_client import provider_client
+from app.providers.provider_client import provider_client
 
 
 class AvailabilityError(ValueError):

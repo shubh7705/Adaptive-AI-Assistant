@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 import os
@@ -15,13 +16,14 @@ class SemanticCacheManager:
     2. Tier 2: Semantic Vector Similarity Cache (SentenceTransformers + ChromaDB with cosine similarity).
     """
 
-    _instance: Optional["SemanticCacheManager"] = None
+
 
     def __init__(
         self,
         score_threshold: Optional[float] = None,
         ttl_seconds: Optional[int] = None,
         persist_dir: Optional[str] = None,
+        embedder=None, initialize=True,
     ):
         self.score_threshold = (
             score_threshold
@@ -42,36 +44,40 @@ class SemanticCacheManager:
         # Redis connection
         self._redis_client = None
         self._redis_available = False
-        self._init_redis()
+        self._redis_checked = False
 
         # ChromaDB and Embedding Vector Model
         self._persist_dir = persist_dir
         self._chroma_client = None
         self._collection = None
-        self._embedder = None
-        self._init_vector_store()
+        self._embedder = embedder
+        if initialize and self.enabled:
+            self._init_vector_store()
 
         # Telemetry metrics
         self._exact_hits = 0
         self._semantic_hits = 0
         self._misses = 0
 
-    def _init_redis(self):
+    async def _init_redis(self):
+        if self._redis_checked:
+            return
+        self._redis_checked = True
         try:
-            import redis
+            import redis.asyncio as redis
             client = redis.Redis.from_url(
                 self.redis_url,
                 decode_responses=True,
                 socket_connect_timeout=2.0
             )
-            client.ping()
+            await client.ping()
             self._redis_client = client
             self._redis_available = True
             logger.info("SemanticCache: Connected to Redis for Tier 1 exact-match cache.")
         except Exception as e:
             self._redis_client = None
             self._redis_available = False
-            logger.warning(f"SemanticCache: Redis unavailable ({e}). Using in-memory fallback for Tier 1.")
+            logger.warning(f"SemanticCache: Redis unavailable ({type(e).__name__}). Using in-memory fallback for Tier 1.")
 
     def _init_vector_store(self):
         try:
@@ -92,13 +98,13 @@ class SemanticCacheManager:
                 metadata={"hnsw:space": "cosine"}
             )
             try:
-                self._embedder = SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
+                self._embedder = self._embedder or SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
             except Exception:
                 self._embedder = SentenceTransformer("all-MiniLM-L6-v2")
             count = self._collection.count()
             logger.info(f"SemanticCache: Initialized vector store with {count} cached entries.")
         except Exception as e:
-            logger.warning(f"SemanticCache: Vector store initialization failed: {e}. Semantic matching disabled.")
+            logger.warning(f"SemanticCache: Vector store initialization failed: {type(e).__name__}. Semantic matching disabled.")
             self._collection = None
             self._embedder = None
 
@@ -111,13 +117,9 @@ class SemanticCacheManager:
             from langchain_core.globals import set_llm_cache
             from langchain_core.caches import InMemoryCache
 
-            if self._redis_available and self._redis_client:
-                from langchain_community.cache import RedisCache
-                set_llm_cache(RedisCache(redis_=self._redis_client))
-            else:
-                set_llm_cache(InMemoryCache())
+            set_llm_cache(InMemoryCache())
         except Exception as e:
-            logger.warning(f"SemanticCache: LangChain global cache setup note: {e}")
+            logger.warning(f"SemanticCache: LangChain global cache setup note: {type(e).__name__}")
 
     @staticmethod
     def _normalize_query(query: str) -> str:
@@ -138,6 +140,7 @@ class SemanticCacheManager:
         if not self.enabled or not query or not query.strip():
             return None
 
+        await self._init_redis()
         normalized = self._normalize_query(query)
         query_hash = self._hash_query(json.dumps([scope, normalized]))
         now = time.time()
@@ -146,11 +149,11 @@ class SemanticCacheManager:
         exact_entry = None
         if self._redis_available and self._redis_client:
             try:
-                raw = self._redis_client.get(f"cache:exact:{query_hash}")
+                raw = await self._redis_client.get(f"cache:exact:{query_hash}")
                 if raw:
                     exact_entry = json.loads(raw)
             except Exception as e:
-                logger.warning(f"SemanticCache: Redis exact lookup failed: {e}")
+                logger.warning(f"SemanticCache: Redis exact lookup failed: {type(e).__name__}")
 
         if not exact_entry and query_hash in self._memory_exact_cache:
             entry = self._memory_exact_cache[query_hash]
@@ -174,8 +177,9 @@ class SemanticCacheManager:
         if self._collection and self._embedder:
             try:
                 # Embed input query
-                vector = self._embedder.encode(query)
-                results = self._collection.query(
+                vector = await asyncio.to_thread(self._embedder.encode, query)
+                results = await asyncio.to_thread(
+                    self._collection.query,
                     query_embeddings=[vector.tolist()],
                     where={"$and": [{"scope": scope}, {"expires_at": {"$gt": now}}]},
                     n_results=1
@@ -208,7 +212,7 @@ class SemanticCacheManager:
                             "cached_query": cached_query,
                         }
             except Exception as e:
-                logger.warning(f"SemanticCache: Semantic vector lookup failed: {e}")
+                logger.warning(f"SemanticCache: Semantic vector lookup failed: {type(e).__name__}")
 
         self._misses += 1
         return None
@@ -228,6 +232,7 @@ class SemanticCacheManager:
         if not self.enabled or not query or not response:
             return False
 
+        await self._init_redis()
         normalized = self._normalize_query(query)
         query_hash = self._hash_query(json.dumps([scope, normalized]))
         now = time.time()
@@ -251,17 +256,15 @@ class SemanticCacheManager:
         }
 
         # --- Tier 1: Store Exact Match ---
-        stored_exact = False
         if self._redis_available and self._redis_client:
             try:
-                self._redis_client.setex(
+                await self._redis_client.setex(
                     f"cache:exact:{query_hash}",
                     self.ttl_seconds,
                     json.dumps(entry_data)
                 )
-                stored_exact = True
             except Exception as e:
-                logger.warning(f"SemanticCache: Redis exact save failed: {e}")
+                logger.warning(f"SemanticCache: Redis exact save failed: {type(e).__name__}")
 
         # In-memory store (capped at 1000 items)
         if len(self._memory_exact_cache) > 1000:
@@ -272,40 +275,42 @@ class SemanticCacheManager:
         # --- Tier 2: Store in Vector Collection ---
         if self._collection and self._embedder:
             try:
-                vector = self._embedder.encode(query)
-                self._collection.upsert(
+                vector = await asyncio.to_thread(self._embedder.encode, query)
+                await asyncio.to_thread(
+                    self._collection.upsert,
                     ids=[query_hash],
                     embeddings=[vector.tolist()],
                     documents=[response],
                     metadatas=[meta]
                 )
             except Exception as e:
-                logger.warning(f"SemanticCache: Vector store upsert failed: {e}")
+                logger.warning(f"SemanticCache: Vector store upsert failed: {type(e).__name__}")
 
         logger.info(f"SemanticCache [SAVED]: Query hash {query_hash[:8]} cached successfully.")
         return True
 
-    def clear(self):
+    async def clear(self):
         """Clears all exact and semantic cached entries."""
         self._memory_exact_cache.clear()
         if self._redis_available and self._redis_client:
             try:
-                keys = self._redis_client.keys("cache:exact:*")
+                keys = [key async for key in self._redis_client.scan_iter("cache:exact:*")]
                 if keys:
-                    self._redis_client.delete(*keys)
+                    await self._redis_client.delete(*keys)
             except Exception as e:
-                logger.warning(f"SemanticCache: Redis clear error: {e}")
+                logger.warning(f"SemanticCache: Redis clear error: {type(e).__name__}")
 
         if self._collection:
             try:
                 # Delete and recreate collection
-                self._chroma_client.delete_collection("llm_semantic_cache")
-                self._collection = self._chroma_client.get_or_create_collection(
+                await asyncio.to_thread(self._chroma_client.delete_collection, "llm_semantic_cache")
+                self._collection = await asyncio.to_thread(
+                    self._chroma_client.get_or_create_collection,
                     name="llm_semantic_cache",
                     metadata={"hnsw:space": "cosine"}
                 )
             except Exception as e:
-                logger.warning(f"SemanticCache: Chroma clear error: {e}")
+                logger.warning(f"SemanticCache: Chroma clear error: {type(e).__name__}")
 
         self._exact_hits = 0
         self._semantic_hits = 0
@@ -334,8 +339,3 @@ class SemanticCacheManager:
         }
 
 
-def get_semantic_cache() -> SemanticCacheManager:
-    """Returns singleton instance of SemanticCacheManager."""
-    if SemanticCacheManager._instance is None:
-        SemanticCacheManager._instance = SemanticCacheManager()
-    return SemanticCacheManager._instance

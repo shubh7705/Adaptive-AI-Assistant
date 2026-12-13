@@ -9,6 +9,8 @@ depends_on = None
 
 
 def upgrade():
+    if sa.inspect(op.get_bind()).has_table("routing_outcomes"):
+        return
     op.create_table(
         "routing_outcomes",
         sa.Column("log_id", sa.String(), sa.ForeignKey("routing_logs.id", ondelete="CASCADE"), primary_key=True),

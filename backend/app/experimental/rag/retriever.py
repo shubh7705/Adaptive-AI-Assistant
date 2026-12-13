@@ -9,7 +9,8 @@ class RAGRetriever:
     """
     def __init__(self, index_name: str = "adaptivechat_faiss"):
         self.index_name = index_name
-        self.index_path = f"app/database/{self.index_name}"
+        from pathlib import Path
+        self.index_path = str(Path(__file__).resolve().parents[3] / "data" / self.index_name)
         
         api_key = settings.GOOGLE_API_KEY
         if not api_key:

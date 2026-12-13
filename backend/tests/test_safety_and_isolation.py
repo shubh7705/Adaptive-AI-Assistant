@@ -1,22 +1,22 @@
 import pytest
-from app.tools.python_executor import python_executor
+from app.experimental.tools.arithmetic_evaluator import arithmetic_evaluator
 from app.memory.redis_store import RedisMemoryStore
 from app.agents.routing.cost_optimizer import CostOptimizationAgent
 from app.schemas.intent import IntentClassification
 
-def test_python_executor_safe_math():
-    result = python_executor.invoke({"code": "2 + 3 * 4"})
+def test_arithmetic_evaluator_safe_math():
+    result = arithmetic_evaluator.invoke({"code": "2 + 3 * 4"})
     assert result == "14"
 
-    result_pow = python_executor.invoke({"code": "2 ** 8"})
+    result_pow = arithmetic_evaluator.invoke({"code": "2 ** 8"})
     assert result_pow == "256"
 
-def test_python_executor_blocks_malicious_code():
-    result = python_executor.invoke({"code": "__import__('os').system('echo pwned')"})
+def test_arithmetic_evaluator_blocks_malicious_code():
+    result = arithmetic_evaluator.invoke({"code": "__import__('os').system('echo pwned')"})
     assert "Execution Error" in result
 
-    result_open = python_executor.invoke({"code": "open('test.txt', 'w')"})
-    assert "Execution Error" in result
+    result_open = arithmetic_evaluator.invoke({"code": "open('test.txt', 'w')"})
+    assert "Execution Error" in result_open
 
 @pytest.mark.asyncio
 async def test_memory_store_user_isolation():

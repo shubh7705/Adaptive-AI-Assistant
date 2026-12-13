@@ -1,4 +1,6 @@
 import pytest
+
+
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 from app.main import create_app
@@ -6,7 +8,7 @@ from app.database.session import engine
 from app.database.base import Base
 import app.models.registry  # noqa: F401
 import app.models.chat      # noqa: F401
-import app.models.user      # noqa: F401
+
 import app.models.analytics # noqa: F401
 
 @pytest_asyncio.fixture(scope="session", autouse=True)
@@ -36,3 +38,14 @@ async def client(app):
     ) as ac:
         yield ac
 
+
+
+@pytest.fixture(autouse=True)
+def isolated_rate_limit(monkeypatch):
+    from app.services import access
+    from redis.exceptions import RedisError
+    def unavailable(*args, **kwargs):
+        raise RedisError("isolated unit test")
+    from types import SimpleNamespace
+    monkeypatch.setattr(access, "Redis", SimpleNamespace(from_url=unavailable))
+    access._local.clear()

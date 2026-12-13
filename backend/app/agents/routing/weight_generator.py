@@ -70,7 +70,7 @@ class DynamicWeightGenerator:
             cls._yaml_cache = data
             cls._yaml_loaded_at = now
         except Exception as e:
-            logger.warning(f"Could not load routing_weights.yaml: {e}. Using hardcoded fallback.")
+            logger.warning(f"Could not load routing_weights.yaml: {type(e).__name__}. Using hardcoded fallback.")
 
         return cls._yaml_cache
 
@@ -85,5 +85,5 @@ class DynamicWeightGenerator:
         try:
             return RoutingWeights(**{k: float(v) for k, v in raw.items()})
         except Exception as e:
-            logger.warning(f"Invalid weight config for '{intent_task}': {e}. Using fallback.")
+            logger.warning(f"Invalid weight config for '{intent_task}': {type(e).__name__}. Using fallback.")
             return _FALLBACK_TABLE.get(str(intent_task), _FALLBACK_DEFAULT)

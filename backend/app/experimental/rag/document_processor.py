@@ -23,7 +23,6 @@ class DocumentProcessor:
         Dynamically selects the right loader based on file extension.
         Validates file exists and is within allowed directories.
         """
-        import os
         abs_path = os.path.abspath(file_path)
         if not os.path.isfile(abs_path):
             raise FileNotFoundError(f"File not found: {file_path}")

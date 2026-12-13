@@ -7,35 +7,20 @@ from app.database.session import get_db
 from app.models.registry import ModelRegistry
 from app.models.analytics import ModelBenchmarks, ModelMetrics
 from app.schemas.registry import ModelRegistryCreate, ModelRegistryResponse
-from app.services.model_validator import validate_model_active
+from app.providers.model_validator import validate_model_active
+
+from app.services.access import require_admin
 
 router = APIRouter()
 
-@router.get("/", response_model=List[ModelRegistryResponse])
+@router.get("", response_model=List[ModelRegistryResponse])
 async def get_all_models(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(ModelRegistry).where(ModelRegistry.is_active))
     models = result.scalars().all()
     
-    # If the DB is empty (e.g. fresh start), we can return a mocked list based on the original requirements
-    if not models:
-        return [
-            {
-                "id": "mock-deepseek",
-                "name": "deepseek/deepseek-chat-v3-0324",
-                "provider": "openrouter",
-                "description": "Optimized for programming, debugging, and code generation.",
-                "cost_per_1k_tokens": 0.002,
-                "supports_streaming": True,
-                "supports_vision": False,
-                "supports_tools": True,
-                "is_active": True,
-                "created_at": "2026-06-30T00:00:00Z",
-                "updated_at": "2026-06-30T00:00:00Z"
-            }
-        ]
     return models
 
-@router.post("/", response_model=ModelRegistryResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", dependencies=[Depends(require_admin)], response_model=ModelRegistryResponse, status_code=status.HTTP_201_CREATED)
 async def add_model(
     model_data: ModelRegistryCreate, 
     db: AsyncSession = Depends(get_db),
@@ -44,7 +29,7 @@ async def add_model(
     result = await db.execute(select(ModelRegistry).where(ModelRegistry.name == model_data.name))
     existing_model = result.scalars().first()
     if existing_model:
-        raise HTTPException(status_code=400, detail="Model already registered")
+        raise HTTPException(status_code=409, detail="Model already registered")
         
     # Ping provider API to validate the model is active and correct
     try:
@@ -55,7 +40,14 @@ async def add_model(
     # Insert new model
     new_model = ModelRegistry(**model_data.model_dump())
     db.add(new_model)
-    await db.flush() # flush to get the UUID generated
+    from sqlalchemy.exc import IntegrityError
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        if await db.scalar(select(ModelRegistry.id).where(ModelRegistry.name == model_data.name)):
+            raise HTTPException(409, "Model already registered") from None
+        raise
     
     # Insert required analytical rows so routing doesn't fail
     db.add(ModelBenchmarks(model_id=new_model.id))
@@ -66,7 +58,7 @@ async def add_model(
     
     return new_model
 
-@router.delete("/{model_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{model_id}", dependencies=[Depends(require_admin)], status_code=status.HTTP_204_NO_CONTENT)
 async def delete_model(
     model_id: str,
     db: AsyncSession = Depends(get_db),

@@ -1,24 +1,29 @@
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from app.config.settings import settings
-import os
+from sqlalchemy import event
 import logging
+from typing import AsyncGenerator
 
 logger = logging.getLogger(__name__)
 
 db_url = settings.DATABASE_URL
-if "postgresql" in db_url and not os.getenv("POSTGRES_READY"):
-    logger.warning(
-        "POSTGRES_READY env var not set. Falling back to SQLite for local development. "
-        "Set POSTGRES_READY=true in your environment or docker-compose.yml for PostgreSQL."
-    )
-    db_url = "sqlite+aiosqlite:///./adaptivechat.db"
-    
+if db_url.startswith("sqlite"):
+    logger.warning("SQLite selected explicitly via DATABASE_URL. Using local database storage.")
+
 engine = create_async_engine(
     db_url,
     echo=False,
     future=True,
     connect_args={"check_same_thread": False} if "sqlite" in db_url else {}
 )
+
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine.sync_engine, "connect")
+    def enable_foreign_keys(connection, _):
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
 
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
@@ -27,7 +32,6 @@ AsyncSessionLocal = async_sessionmaker(
     expire_on_commit=False,
 )
 
-from typing import AsyncGenerator
 
 async def get_db() -> AsyncGenerator:
     async with AsyncSessionLocal() as session:

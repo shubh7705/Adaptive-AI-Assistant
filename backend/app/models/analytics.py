@@ -1,15 +1,15 @@
-from sqlalchemy import Column, String, Float, Boolean, Integer, ForeignKey, DateTime
+from sqlalchemy import Column, String, Float, Boolean, Integer, ForeignKey
 import uuid
-from datetime import datetime, timezone
 from app.database.base import Base
-from app.utils.time import utcnow_naive
+from app.utils.time import UTCDateTime, utcnow
 
 class RoutingLog(Base):
     __tablename__ = "routing_logs"
+    owner = Column(String(64), index=True)
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     conversation_id = Column(String, ForeignKey("conversations.id", ondelete="CASCADE"), nullable=True)
-    model_id = Column(String, ForeignKey("models.id", ondelete="SET NULL"), nullable=True)
+    model_id = Column(String, ForeignKey("models.id", ondelete="SET NULL"), index=True, nullable=True)
     
     intent_detected = Column(String, nullable=True)
     complexity_score = Column(String, nullable=True) # e.g. "low", "medium", "high"
@@ -24,7 +24,7 @@ class RoutingLog(Base):
     # Store the evaluation score if applicable
     evaluation_score = Column(Float, nullable=True)
     
-    created_at = Column(DateTime, default=utcnow_naive)
+    created_at = Column(UTCDateTime, index=True, default=utcnow)
 
 class RoutingOutcome(Base):
     __tablename__ = "routing_outcomes"
@@ -50,7 +50,7 @@ class ModelBenchmarks(Base):
     mmlu_score = Column(Float, default=50.0)
     humaneval_score = Column(Float, default=30.0)
     
-    recorded_at = Column(DateTime, default=utcnow_naive)
+    recorded_at = Column(UTCDateTime, default=utcnow)
 
 class ModelMetrics(Base):
     __tablename__ = "model_metrics"
@@ -67,4 +67,4 @@ class ModelMetrics(Base):
     average_tokens_per_sec = Column(Float, default=0.0)
     current_active_requests = Column(Integer, default=0)
     
-    last_updated = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
+    last_updated = Column(UTCDateTime, default=utcnow, onupdate=utcnow)

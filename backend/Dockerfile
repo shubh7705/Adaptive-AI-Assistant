@@ -10,7 +10,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
-    UV_SYSTEM_PYTHON=1 \
+    PATH="/app/.venv/bin:$PATH" \
     PYTHONPATH=/app \
     HF_HOME=/home/appuser/.cache/huggingface
 
@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # Copy statically compiled uv binary from official image (avoids pip overhead)
-COPY --from=ghcr.io/astral-sh/uv:0.6.2 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.11.24 /uv /uvx /bin/
 
 # Set working directory
 WORKDIR /app
@@ -30,25 +30,19 @@ WORKDIR /app
 # Copy dependency specifications first to leverage Docker layer caching
 COPY pyproject.toml uv.lock ./
 
-# Install trimmed dependencies directly to system Python without wheel caching
-RUN uv pip install --system --no-cache -r pyproject.toml
-
-# Copy backend application source, anchors dataset, and persistent ChromaDB index
+RUN uv sync --frozen --no-dev
+RUN useradd --create-home appuser && mkdir -p /app/data /app/logs /home/appuser/.cache/huggingface && chown appuser:appuser /app/data /app/logs /home/appuser/.cache /home/appuser/.cache/huggingface
+ARG PRELOAD_MODELS=true
+ARG LAYA_MODEL_NAME=convaiinnovations/laya
+USER appuser
+ENV TIKTOKEN_CACHE_DIR=/home/appuser/.cache/tiktoken
+RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
+RUN if [ "$PRELOAD_MODELS" = true ]; then python -c "import os, laya; from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2'); laya.load(os.environ['LAYA_MODEL_NAME'])"; fi
 COPY backend/app /app/app
 COPY backend/dataset /app/dataset
-COPY backend/data /app/data
-
-# Create and switch to non-root application user for container security
-RUN useradd --create-home --shell /bin/bash appuser && \
-    chown -R appuser:appuser /app
-USER appuser
-
-# Expose FastAPI HTTP port
+COPY backend/alembic /app/alembic
+COPY backend/alembic.ini backend/entrypoint.sh /app/
 EXPOSE 8000
-
-# Container healthcheck using lightweight standard-library python urllib
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')" || exit 1
-
-# Launch Uvicorn ASGI server
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"
+ENTRYPOINT ["sh", "/app/entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

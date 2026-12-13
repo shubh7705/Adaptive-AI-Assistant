@@ -11,7 +11,6 @@ Wire into FastAPI lifespan:
 """
 
 import asyncio
-import json
 import logging
 import redis.asyncio as redis
 
@@ -96,7 +95,7 @@ async def start_outcome_consumer() -> None:
                         await client.xack(STREAM_KEY, CONSUMER_GROUP, msg_id)
                     except Exception as e:
                         from app.config.logger import logger as loguru_logger
-                        loguru_logger.error(f"Failed to process outcome event {msg_id}: {e}")
+                        loguru_logger.error(f"Failed to process outcome event {msg_id}: {type(e).__name__}")
 
         except asyncio.CancelledError:
             from app.config.logger import logger as loguru_logger

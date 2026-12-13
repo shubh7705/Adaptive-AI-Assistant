@@ -3,21 +3,16 @@
 import Link from 'next/link'
 import { FormEvent, useEffect, useState } from 'react'
 
-const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000') + '/api/v1/registry/personal'
-type SavedModel = { id: string; name: string; provider: string; status: string; checked_at: string }
-
-async function loadModels(): Promise<SavedModel[]> {
-  const response = await fetch(base, { credentials: 'include', cache: 'no-store' })
-  if (!response.ok) throw new Error('Could not load your saved models.')
-  return response.json()
-}
+import { api } from '@/lib/api'
+import type { ModelView as SavedModel, Registration, KeyInput } from '@/lib/generated'
+const loadModels = api.personal
 
 export default function PersonalModels() {
   const [models, setModels] = useState<SavedModel[]>([])
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState<'add' | SavedModel | null>(null)
   const [name, setName] = useState('')
-  const [provider, setProvider] = useState('openrouter')
+  const [provider, setProvider] = useState<Registration['provider']>('openrouter')
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -39,19 +34,12 @@ export default function PersonalModels() {
     setForm(target)
   }
 
-  async function action(id: string, url: string, method: string, message: string, body?: object) {
+  async function action(id: string, url: string, method: 'POST'|'PATCH'|'DELETE', message: string, body?: Registration | KeyInput) {
     setBusy(id)
     setError('')
     setNotice('')
     try {
-      const response = await fetch(base + url, {
-        method, credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: body ? JSON.stringify(body) : undefined
-      })
-      if (!response.ok) {
-        const result = await response.json().catch(() => ({}))
-        throw new Error(typeof result.detail === 'string' ? result.detail : 'The request failed.')
-      }
+      await api.change(url, method, body)
       setNotice(message)
       setForm(null)
       setKey('')
@@ -81,7 +69,7 @@ export default function PersonalModels() {
     </div>
     {form && <form className="space-y-3 max-w-md border-y border-zinc-800 py-4" onSubmit={save}>
       {form === 'add' ? <>
-        <label className="block text-sm">Provider<select className="panel-input w-full p-2" value={provider} onChange={e => setProvider(e.target.value)}>
+        <label className="block text-sm">Provider<select className="panel-input w-full p-2" value={provider} onChange={e => setProvider(e.target.value as Registration['provider'])}>
           <option value="openrouter">OpenRouter</option><option value="google">Google Gemini</option><option value="groq">Groq</option>
         </select></label>
         <label className="block text-sm">Model ID<input className="panel-input w-full p-2" required maxLength={200} value={name}

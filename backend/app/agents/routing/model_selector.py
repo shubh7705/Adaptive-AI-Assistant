@@ -82,7 +82,7 @@ class ModelSelectionAgent:
         recent_selections = await history_service.get_recent_selections(task_type=intent_data.task)
         
         max_eligible_cost = max(
-            (m.cost_per_1k_tokens for m in eligible_models), default=0.06
+            (m.input_rate for m in eligible_models), default=0.06
         )
         scored_models = []
         

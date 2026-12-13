@@ -4,6 +4,7 @@ from app.models.registry import ModelRegistry
 from app.models.analytics import ModelMetrics, ModelBenchmarks
 from app.schemas.intent import IntentClassification
 from app.config.settings import settings
+from app.schemas.cost import ModelTier
 
 
 @dataclass
@@ -14,7 +15,7 @@ class CandidateResult:
     constraints had to be relaxed to produce a non-empty candidate set.
     """
     models: List[ModelRegistry]
-    relaxation_level: str          # "strict" | "dropped_budget" | "dropped_tools" | "dropped_vision" | "fallback_all_active"
+    relaxation_level: str          # "strict" | "dropped_budget" | "dropped_tools" | "no_vision_models" | "fallback_all_active"
     dropped_constraints: List[str] = field(default_factory=list)
     trace: Dict[str, Dict[str, Any]] = field(default_factory=dict)
 
@@ -34,7 +35,7 @@ class CapabilityFilter:
         estimated_tokens: int = 0,
         metrics: Optional[Dict[str, ModelMetrics]] = None,
         benchmarks: Optional[Dict[str, ModelBenchmarks]] = None,
-        recommended_tier: str = "fast"
+        recommended_tier: ModelTier = ModelTier.FAST
     ) -> CandidateResult:
         threshold = settings.CIRCUIT_BREAKER_ERROR_THRESHOLD
         
@@ -56,24 +57,19 @@ class CapabilityFilter:
                 return False
             return model_metrics.error_rate > threshold
             
-        def _is_tier_mismatch(m: ModelRegistry) -> bool:
-            """True if model belongs to a tier entirely unsuited for the recommendation."""
-            b = benchmarks.get(str(m.id)) if benchmarks else None
-            arena_score = b.arena_score if b else 1000
-            
-            is_powerful = (m.cost_per_1k_tokens > 0.05) or (arena_score > 1150)
-            
-            if recommended_tier == "fast" and is_powerful:
-                return True
-            if recommended_tier == "powerful" and not is_powerful:
-                return True
-            return False
-
         registry_active = [m for m in models if m.is_active]
         if not registry_active:
             for m in models:
                 _add_trace(str(m.id), "inactive_in_registry")
             return CandidateResult(models=[], relaxation_level="no_active_models", trace=trace)
+
+        if intent.task == "vision":
+            for model in registry_active:
+                if not model.supports_vision:
+                    _add_trace(str(model.id), "missing_vision_support")
+            registry_active = [m for m in registry_active if m.supports_vision]
+            if not registry_active:
+                return CandidateResult([], "no_vision_models", trace=trace)
 
         # 1. Circuit breaker check
         healthy = []
@@ -90,17 +86,18 @@ class CapabilityFilter:
         tier_matched = []
         for m in base_pool:
             m_id = str(m.id)
-            if _is_tier_mismatch(m):
+            if m.tier != recommended_tier:
                 _add_trace(m_id, "tier_mismatch")
             else:
                 tier_matched.append(m)
 
-        active = tier_matched if tier_matched else base_pool
+        active = tier_matched or base_pool
+        relaxed = [] if tier_matched else ["tier"]
 
         # Helper to check base constraints for the active list
         def _estimated_request_cost(m: ModelRegistry) -> float:
             # Registry pricing is dollars per 1K tokens; budget is dollars per request.
-            return m.cost_per_1k_tokens * max(estimated_tokens, 0) / 1000
+            return m.input_rate * max(estimated_tokens, 0) / 1000
 
         def _check_strict(m: ModelRegistry) -> bool:
             if intent.requires_tools and not m.supports_tools:
@@ -130,7 +127,7 @@ class CapabilityFilter:
                     elif intent.task == "vision" and not m.supports_vision:
                         _add_trace(m_id, "missing_vision_support")
                         
-            return CandidateResult(models=strict, relaxation_level="strict", trace=trace)
+            return CandidateResult(models=strict, relaxation_level="dropped_tier" if relaxed else "strict", dropped_constraints=relaxed, trace=trace)
 
         # If strict fails, we must relax constraints. We don't trace drop reasons for relaxed constraints
         # because the remaining models ARE selected (we are dropping the constraints, not the models).
@@ -154,7 +151,7 @@ class CapabilityFilter:
             return CandidateResult(
                 models=dropped_budget,
                 relaxation_level="dropped_budget",
-                dropped_constraints=["budget"],
+                dropped_constraints=relaxed + ["budget"],
                 trace=trace
             )
 
@@ -172,18 +169,7 @@ class CapabilityFilter:
                 return CandidateResult(
                     models=dropped_tools,
                     relaxation_level="dropped_tools",
-                    dropped_constraints=["budget", "tools"],
-                    trace=trace
-                )
-
-        # --- Level 4: Drop vision constraint (if applicable) ---
-        if intent.task == "vision":
-            dropped_vision = list(active)
-            if dropped_vision:
-                return CandidateResult(
-                    models=dropped_vision,
-                    relaxation_level="dropped_vision",
-                    dropped_constraints=["budget", "tools", "vision"],
+                    dropped_constraints=relaxed + ["budget", "tools"],
                     trace=trace
                 )
 
@@ -191,6 +177,6 @@ class CapabilityFilter:
         return CandidateResult(
             models=base_pool,
             relaxation_level="fallback_all_active",
-            dropped_constraints=["budget", "tools", "vision", "tier"],
+            dropped_constraints=["budget", "tools", "tier"],
             trace=trace
         )

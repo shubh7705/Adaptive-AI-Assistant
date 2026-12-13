@@ -1,9 +1,11 @@
+from app.config.settings import settings
 import json
+from app.services.usage import AttemptUsage
 from typing import AsyncGenerator
-from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+from langchain_core.messages import HumanMessage, AIMessage
 from app.memory.redis_store import RedisMemoryStore
 
-from app.services.provider_client import provider_client
+from app.providers.provider_client import provider_client
 
 class StreamingService:
     """
@@ -12,6 +14,7 @@ class StreamingService:
     def __init__(self, model_name: str, provider: str, *, personal_key=None):
         self.model_name = model_name
         self.provider = provider.lower()
+        self.attempts: list[AttemptUsage] = []
         self.memory_store = RedisMemoryStore()
         
         self.personal = personal_key is not None
@@ -23,7 +26,7 @@ class StreamingService:
 
     def find_fallback(self, candidates):
         choices = [(c.get("name"), c.get("provider")) for c in candidates or []]
-        choices.append(("gemini-2.5-flash", "google"))
+        choices.append((settings.DEFAULT_MODEL, "google"))
         for name, provider in dict.fromkeys(choices):
             if not name or not provider or (name, provider) == (self.model_name, self.provider):
                 continue
@@ -40,6 +43,7 @@ class StreamingService:
         fallback_candidates: list = None,
         history: list | None = None,
         prepared_fallback=None,
+        image: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """
         Yields tokens as Server-Sent Events (SSE) with conversation memory.
@@ -57,7 +61,8 @@ class StreamingService:
                 messages.append(AIMessage(content=msg.get("content", "")))
                 
         # 3. Append the current query
-        messages.append(HumanMessage(content=query))
+        messages.append(HumanMessage(content=[{"type": "text", "text": query},
+            {"type": "image_url", "image_url": {"url": image}}] if image else query))
         
         full_response_parts: list[str] = []
         has_emitted_tokens = False
@@ -68,10 +73,14 @@ class StreamingService:
             # Yield the model being used
             yield f"data: {json.dumps({'model': self.model_name})}\n\n"
             
+            usage = AttemptUsage(self.model_name, self.provider)
+            self.attempts.append(usage)
             async for chunk in self.llm.astream(messages):
+                usage.observe(chunk)
                 content = chunk.text if isinstance(chunk.content, list) else chunk.content
                 if content:
                     has_emitted_tokens = True
+                    usage.parts.append(content)
                     full_response_parts.append(content)
                     yield f"data: {json.dumps({'token': content})}\n\n"
                     
@@ -86,10 +95,10 @@ class StreamingService:
                 yield "data: [DONE]\n\n"
                 return
             from app.config.logger import logger
-            logger.error(f"Primary model {self.model_name} failed: {e}. Executing fallback routing...")
+            logger.error(f"Primary model {self.model_name} failed: {type(e).__name__}. Executing fallback routing...")
             
             try:
-                fallback = prepared_fallback or self.find_fallback(fallback_candidates)
+                fallback = None if image else prepared_fallback or self.find_fallback(fallback_candidates)
                 if fallback is None:
                     raise ValueError("No fallback provider is available.")
                 fallback_model_name, fallback_provider, fallback_llm = fallback
@@ -102,10 +111,15 @@ class StreamingService:
                     yield f"data: {json.dumps({'token': separator})}\n\n"
 
                 fallback_parts: list[str] = []
+                usage = AttemptUsage(fallback_model_name, fallback_provider)
+                self.attempts.append(usage)
                 async for chunk in fallback_llm.astream(messages):
-                    if chunk.content:
-                        fallback_parts.append(chunk.content)
-                        yield f"data: {json.dumps({'token': chunk.content})}\n\n"
+                    usage.observe(chunk)
+                    content = chunk.text if isinstance(chunk.content, list) else chunk.content
+                    if content:
+                        usage.parts.append(content)
+                        fallback_parts.append(content)
+                        yield f"data: {json.dumps({'token': content})}\n\n"
                 
                 total_response = "".join(full_response_parts) + "".join(fallback_parts)
                 await self.memory_store.add_message(session_id, {"role": "user", "content": query}, user_id=user_id)
@@ -113,6 +127,6 @@ class StreamingService:
                 
                 yield "data: [DONE]\n\n"
             except Exception as fallback_e:
-                logger.error(f"Fallback routing failed: {fallback_e}")
+                logger.error(f"Fallback routing failed: {type(fallback_e).__name__}")
                 yield f"data: {json.dumps({'error': 'No model could complete the request. Check provider credentials and availability.'})}\n\n"
                 yield "data: [DONE]\n\n"

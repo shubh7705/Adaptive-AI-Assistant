@@ -1,8 +1,12 @@
 from pydantic import BaseModel, Field
-from typing import Literal
+from enum import StrEnum
 
-# Tiers corresponding to model classes (e.g. tiny=Qwen-1.5B, fast=GPT-4o-mini, powerful=DeepSeek-V3)
-ModelTier = Literal["tiny", "fast", "powerful"]
+
+class ModelTier(StrEnum):
+    TINY = "tiny"
+    FAST = "fast"
+    POWERFUL = "powerful"
+
 
 class CostOptimization(BaseModel):
     estimated_tokens: int = Field(

@@ -2,7 +2,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing import Literal, Optional
 from datetime import datetime
 
+from app.schemas.cost import ModelTier
+
+
 class ModelRegistryBase(BaseModel):
+    tier: ModelTier = ModelTier.FAST
+    input_cost_per_1k: float | None = Field(default=None, ge=0)
+    output_cost_per_1k: float | None = Field(default=None, ge=0)
     name: str = Field(min_length=1, max_length=200)
     provider: Literal["google", "groq", "openrouter"]
     description: Optional[str] = Field(default=None, max_length=2_000)

@@ -1,19 +1,27 @@
 import pytest
+from unittest.mock import AsyncMock
+
 import shutil
 import tempfile
 from app.cache.semantic_cache import SemanticCacheManager
 
 @pytest.fixture
-def temp_cache():
+async def temp_cache(monkeypatch):
+    monkeypatch.setattr(SemanticCacheManager, "_init_redis", AsyncMock())
     """Provides an isolated SemanticCacheManager with a temporary ChromaDB directory."""
     temp_dir = tempfile.mkdtemp()
+    from unittest.mock import MagicMock
+    import numpy as np
+    embedder = MagicMock()
+    embedder.encode.side_effect = lambda text: np.array([1., 0.] if "France" in text else [0., 1.])
     cache = SemanticCacheManager(
+        embedder=embedder,
         score_threshold=0.80,
         ttl_seconds=3600,
         persist_dir=temp_dir
     )
     yield cache
-    cache.clear()
+    await cache.clear()
     shutil.rmtree(temp_dir, ignore_errors=True)
 
 @pytest.mark.asyncio
@@ -83,5 +91,5 @@ async def test_cache_clear(temp_cache):
     await temp_cache.set("Test question", "Test answer", model_name="test-model")
     assert await temp_cache.get("Test question") is not None
 
-    temp_cache.clear()
+    await temp_cache.clear()
     assert await temp_cache.get("Test question") is None
