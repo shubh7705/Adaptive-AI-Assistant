@@ -2,63 +2,42 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, MessageSquare, Database, Settings, Activity } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { useEffect, useState } from 'react'
+import { Orbit, Layers3, SquarePen, ChartNoAxesCombined, Settings2, PanelsTopLeft, PanelLeftClose, Menu, MessageSquare } from 'lucide-react'
+import { recentChats, type SavedChat } from '@/lib/chat-history'
 
-const navItems = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard },
-  { name: 'Chat Stream', href: '/chat', icon: MessageSquare },
-  { name: 'Model Registry', href: '/models', icon: Database },
-  { name: 'Analytics', href: '/analytics', icon: Activity },
-  { name: 'Settings', href: '/settings', icon: Settings },
+const links = [
+  { name: 'Models', href: '/models', icon: Layers3 },
+  { name: 'Overview', href: '/overview', icon: PanelsTopLeft },
+  { name: 'Analytics', href: '/analytics', icon: ChartNoAxesCombined },
+  { name: 'Settings', href: '/settings', icon: Settings2 },
 ]
 
 export default function Sidebar() {
   const pathname = usePathname()
-
-  return (
-    <aside className="flex h-screen w-64 flex-col bg-[#111113] border-r border-zinc-800 text-zinc-200 p-4 select-none">
-      <div className="flex items-center gap-2.5 px-2 py-3 mb-6 border-b border-zinc-800/80">
-        <div className="h-7 w-7 rounded-md bg-blue-600 flex items-center justify-center text-white shrink-0">
-          <Activity className="h-4 w-4" />
-        </div>
-        <span className="text-sm font-semibold text-zinc-100 tracking-tight">
-          Adaptive Chat AI
-        </span>
-      </div>
-
-      <nav className="flex-1 space-y-1" aria-label="Main navigation">
-        {navItems.map((item) => {
-          const isActive = pathname === item.href
-          return (
-            <Link
-              key={item.name}
-              href={item.href}
-              className={cn(
-                "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                isActive
-                  ? "bg-zinc-800 text-white font-medium"
-                  : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60"
-              )}
-            >
-              <item.icon className={cn("h-4 w-4 shrink-0 transition-colors", isActive ? "text-blue-400" : "text-zinc-400")} />
-              <span>{item.name}</span>
-            </Link>
-          )
-        })}
-      </nav>
-
-      <div className="mt-auto px-2 py-3 border-t border-zinc-800">
-        <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-md bg-zinc-800 flex items-center justify-center border border-zinc-700/60 text-xs font-semibold text-zinc-300">
-            AD
-          </div>
-          <div className="flex flex-col min-w-0">
-            <span className="text-xs font-medium text-zinc-200 truncate">Admin User</span>
-            <span className="text-[11px] text-zinc-500 truncate">admin@adaptivechat.ai</span>
-          </div>
-        </div>
-      </div>
+  const [open, setOpen] = useState(false)
+  const [chats, setChats] = useState<SavedChat[]>([])
+  useEffect(() => {
+    const update = () => setChats(recentChats())
+    const timer = window.setTimeout(update, 0)
+    window.addEventListener('adaptive-history', update)
+    window.addEventListener('storage', update)
+    return () => { clearTimeout(timer); window.removeEventListener('adaptive-history', update); window.removeEventListener('storage', update) }
+  }, [])
+  return <>
+    <button className="mobile-menu" aria-expanded={open} aria-label="Open navigation" onClick={() => setOpen(true)}><Menu size={19}/></button>
+    {open && <button className="nav-scrim" aria-label="Close navigation" onClick={() => setOpen(false)}/>}
+    <aside className={'chat-nav' + (open ? ' nav-open' : '')}>
+      <div className="brand-row"><Link href="/" className="brand"><Orbit size={25}/> Adaptive</Link>
+        <button className="mobile-close" aria-label="Close navigation" onClick={() => setOpen(false)}><PanelLeftClose size={18}/></button></div>
+      <a className="new-chat" href="/chat"><SquarePen size={16}/> New chat</a>
+      <nav aria-label="Workspace">{links.map(({name,href,icon: Icon}) =>
+        <Link href={href} key={href} aria-current={pathname === href ? 'page' : undefined} onClick={() => setOpen(false)}><Icon size={16}/>{name}</Link>)}</nav>
+      <section className="recent"><h2>Recent chats</h2>
+        {chats.length ? chats.map(chat => <a key={chat.id} href={'/chat?thread=' + encodeURIComponent(chat.id)} title={chat.title}><MessageSquare size={14}/><span>{chat.title}</span></a>) :
+          <p>Your conversations appear here.</p>}
+      </section>
+      <div className="nav-footer"><span className="workspace-icon"><Orbit size={18}/></span><span>Personal workspace<small>On this browser</small></span></div>
     </aside>
-  )
+  </>
 }
