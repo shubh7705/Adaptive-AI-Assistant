@@ -28,7 +28,7 @@ export default function Sidebar() {
     <button className="mobile-menu" aria-expanded={open} aria-label="Open navigation" onClick={() => setOpen(true)}><Menu size={19}/></button>
     {open && <button className="nav-scrim" aria-label="Close navigation" onClick={() => setOpen(false)}/>}
     <aside className={'chat-nav' + (open ? ' nav-open' : '')}>
-      <div className="brand-row"><Link href="/" className="brand"><Orbit size={25}/> Adaptive</Link>
+      <div className="brand-row"><Link href="/" className="brand"><Orbit size={25}/> Adaptive Chat AI</Link>
         <button className="mobile-close" aria-label="Close navigation" onClick={() => setOpen(false)}><PanelLeftClose size={18}/></button></div>
       <a className="new-chat" href="/chat"><SquarePen size={16}/> New chat</a>
       <nav aria-label="Workspace">{links.map(({name,href,icon: Icon}) =>

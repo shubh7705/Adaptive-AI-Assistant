@@ -19,7 +19,7 @@ export default function Chat() {
       <div className="turns">{messages.map(m => m.role === 'user' ?
         <div className="user-turn" key={m.id}>{m.content}</div> :
         <article key={m.id} className="assistant-turn"><span className="answer-mark"><Orbit size={18}/></span>
-          <div className="answer-body"><div className="answer-label">Adaptive {m.model && <small>{m.model}</small>}</div>
+          <div className="answer-body"><div className="answer-label">Adaptive Chat AI {m.model && <small>{m.model}</small>}</div>
             <Answer message={m}/>
             {!m.isStreaming && <button className="copy-answer" aria-label="Copy reply" title="Copy reply" onClick={async () => {
               try { await navigator.clipboard.writeText(m.content); setCopied(m.id) } catch { setNotice('Copy is unavailable in this browser.') }
@@ -32,7 +32,7 @@ export default function Chat() {
       <div className="composer-wrap">
         {notice && <p className="chat-notice" role="status">{notice}</p>}
         <form className="composer" onSubmit={send}>
-          <textarea ref={field} aria-label="Message Adaptive" placeholder="Message Adaptive…" value={input}
+          <textarea ref={field} aria-label="Message Adaptive Chat AI" placeholder="Message Adaptive Chat AI…" value={input}
             rows={Math.min(5, Math.max(2, input.split('\n').length))} onChange={e => setInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault(); e.currentTarget.form?.requestSubmit()

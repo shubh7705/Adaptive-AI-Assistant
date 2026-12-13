@@ -1,6 +1,8 @@
 import secrets
 from pydantic import SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict, NoDecode
+from typing import Annotated
+import json
 from typing import Optional
 
 class Settings(BaseSettings):
@@ -22,7 +24,7 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: SecretStr | None = None
     CHAT_PER_MINUTE: int = 30
     PROBES_PER_MINUTE: int = 15
-    CORS_ORIGINS: list[str] = [
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:3001",
@@ -42,7 +44,7 @@ class Settings(BaseSettings):
     # LangChain / LangGraph tracing (Optional)
     LANGCHAIN_TRACING_V2: str = "false"
     LANGCHAIN_API_KEY: Optional[SecretStr] = None
-    LANGCHAIN_PROJECT: str = "AdaptiveChatAI"
+    LANGCHAIN_PROJECT: str = "Adaptive Chat AI"
 
     # Routing engine tuning
     ROUTING_CACHE_TTL_SECONDS: int = 10        # How long benchmark/metric feature data is cached
@@ -62,6 +64,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"),
+        env_ignore_empty=True,
         env_file_encoding="utf-8",
         hide_input_in_errors=True, extra="ignore"
     )
@@ -71,6 +74,8 @@ class Settings(BaseSettings):
     def parse_csv_list(cls, value):
         """Accept either a JSON list or the comma-separated form used in .env."""
         if isinstance(value, str):
+            if value.lstrip().startswith("["):
+                return json.loads(value)
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
 

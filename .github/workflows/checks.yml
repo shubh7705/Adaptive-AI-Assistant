@@ -1,0 +1,38 @@
+name: Adaptive Chat AI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite+aiosqlite:///./ci.db
+      HF_HUB_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen --python 3.11
+      - run: uvx ruff check backend
+      - run: uvx mypy --ignore-missing-imports --follow-imports=skip backend/app/schemas backend/app/services/usage.py backend/app/services/browser_owner.py
+      - run: uv run --frozen pytest backend/tests -m "not integration"
+      - run: uv run --frozen python backend/generate_types.py && git diff --exit-code frontend/src/lib/generated.ts
+      - run: cd backend && uv run --frozen alembic upgrade head && uv run --frozen python -m app.seed
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: docker build .
+  backend-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg PRELOAD_MODELS=false -f backend/Dockerfile .

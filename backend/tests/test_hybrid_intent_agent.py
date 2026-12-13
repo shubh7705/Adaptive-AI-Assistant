@@ -7,7 +7,16 @@ from app.schemas.intent import IntentClassification
 
 @pytest.fixture(scope="module")
 def intent_agent():
-    return IntentAgent()
+    agent = object.__new__(IntentAgent)
+    agent._model = MagicMock()
+    agent._collection = MagicMock()
+    agent._model.encode.side_effect = lambda texts: MagicMock(tolist=lambda: texts)
+    def query(query_embeddings, n_results):
+        task = "sql" if "tables" in query_embeddings[0] else "tool_usage"
+        return {"metadatas": [[{"task": task}]], "distances": [[0.05]]}
+    agent._collection.query.side_effect = query
+    agent._laya_service = None
+    return agent
 
 
 @pytest.mark.asyncio
@@ -128,12 +137,13 @@ async def test_laya_disabled_setting(intent_agent):
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(not settings.LAYA_ENABLED, reason="Real Laya integration requires LAYA_ENABLED")
-async def test_real_hybrid_classification(intent_agent):
+@pytest.mark.integration
+async def test_real_hybrid_classification():
     """
     End-to-end integration test with real models loaded.
     Verifies that real queries route through Laya when confident.
     """
-    result = await intent_agent.execute("Write a Python function to compute Fibonacci numbers")
+    result = await IntentAgent().execute("Write a Python function to compute Fibonacci numbers")
 
     assert isinstance(result, IntentClassification)
     assert result.task in ("coding", "programming")

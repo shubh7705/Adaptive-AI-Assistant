@@ -10,7 +10,12 @@ async def temp_cache(monkeypatch):
     monkeypatch.setattr(SemanticCacheManager, "_init_redis", AsyncMock())
     """Provides an isolated SemanticCacheManager with a temporary ChromaDB directory."""
     temp_dir = tempfile.mkdtemp()
+    from unittest.mock import MagicMock
+    import numpy as np
+    embedder = MagicMock()
+    embedder.encode.side_effect = lambda text: np.array([1., 0.] if "France" in text else [0., 1.])
     cache = SemanticCacheManager(
+        embedder=embedder,
         score_threshold=0.80,
         ttl_seconds=3600,
         persist_dir=temp_dir

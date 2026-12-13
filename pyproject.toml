@@ -1,7 +1,7 @@
 [project]
 name = "adaptive-ai-assistant"
 version = "0.1.0"
-description = "Add your description here"
+description = "Adaptive Chat AI multi-provider LLM gateway"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -43,3 +43,4 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["backend"]
 asyncio_mode = "auto"
+markers = ["integration: requires downloaded model weights"]

@@ -128,6 +128,7 @@ async def test_runner_up_uses_its_provider(chat_app, monkeypatch):
 @pytest.mark.asyncio
 async def test_preload_failure_allows_startup_and_retry(app, monkeypatch):
 
+    monkeypatch.setattr(chat.SemanticCacheManager, "_init_vector_store", lambda self: None)
     def unavailable(self):
         raise RuntimeError("embedding unavailable")
     monkeypatch.setattr(IntentAgent, "_initialize_chroma", unavailable)
