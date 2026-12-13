@@ -103,9 +103,10 @@ class IntentAgent:
         if cls._instance is None:
             with cls._init_lock:
                 if cls._instance is None:
-                    cls._instance = super(IntentAgent, cls).__new__(cls)
-                    cls._instance._initialize_chroma()
-                    cls._instance._initialize_laya()
+                    instance = super().__new__(cls)
+                    instance._initialize_chroma()
+                    instance._initialize_laya()
+                    cls._instance = instance
         return cls._instance
 
     def _initialize_laya(self):
@@ -117,7 +118,10 @@ class IntentAgent:
 
     def _initialize_chroma(self):
         logger.info("Initializing Semantic Anchor Search (ChromaDB)...")
-        self._model = SentenceTransformer('all-MiniLM-L6-v2')
+        try:
+            self._model = SentenceTransformer('all-MiniLM-L6-v2', local_files_only=True)
+        except Exception:
+            self._model = SentenceTransformer('all-MiniLM-L6-v2')
 
         current_dir = Path(__file__).resolve().parent
         backend_root = current_dir.parents[2]
@@ -128,7 +132,7 @@ class IntentAgent:
 
         self._chroma_client = chromadb.PersistentClient(path=persist_dir)
         self._collection = self._chroma_client.get_or_create_collection(
-            name="intent_anchors",
+            name="intent_anchors_v2",
             metadata={"hnsw:space": "cosine"}
         )
 
