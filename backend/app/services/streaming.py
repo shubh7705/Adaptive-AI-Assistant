@@ -1,3 +1,4 @@
+from app.config.settings import settings
 import json
 from app.services.usage import AttemptUsage
 from typing import AsyncGenerator
@@ -25,7 +26,7 @@ class StreamingService:
 
     def find_fallback(self, candidates):
         choices = [(c.get("name"), c.get("provider")) for c in candidates or []]
-        choices.append(("gemini-2.5-flash", "google"))
+        choices.append((settings.DEFAULT_MODEL, "google"))
         for name, provider in dict.fromkeys(choices):
             if not name or not provider or (name, provider) == (self.model_name, self.provider):
                 continue

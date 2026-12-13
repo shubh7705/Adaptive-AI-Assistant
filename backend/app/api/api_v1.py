@@ -19,4 +19,5 @@ async def health_check():
     """
     Health check endpoint to verify the API is up and running.
     """
-    return {"status": "ok", "message": "Adaptive Chat API is healthy"}
+    from app.memory import redis_store
+    return {"memory_fallback": redis_store._redis_warned, "status": "ok", "message": "Adaptive Chat API is healthy"}

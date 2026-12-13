@@ -1,3 +1,4 @@
+from app.config.settings import settings
 import asyncio
 import hashlib
 import json
@@ -26,6 +27,7 @@ from app.models.analytics import RoutingLog, RoutingOutcome
 from app.models.registry import ModelRegistry
 from app.schemas.cost import CostOptimization
 from app.cache.semantic_cache import get_semantic_cache
+from app.memory.postgres_store import PostgresMemoryStore
 from app.memory.redis_store import RedisMemoryStore
 
 router = APIRouter()
@@ -68,6 +70,10 @@ async def stream_chat_endpoint(
     user_id = browser_id(http_request)
     memory_store = RedisMemoryStore()
     history = (await memory_store.get_history(request.session_id, user_id=user_id))[-6:]
+    if len(history) < 6:
+        stored = await PostgresMemoryStore.recent(db, user_id, request.session_id)
+        if len(stored) > len(history):
+            history = stored
     cache_scope = hashlib.sha256(json.dumps([user_id, history], sort_keys=True).encode()).hexdigest()
 
     def stream_response(events):
@@ -85,7 +91,7 @@ async def stream_chat_endpoint(
                 cached_response = cached_entry["response"]
                 match_type = cached_entry.get("match_type", "exact")
                 similarity = cached_entry.get("similarity", 1.0)
-                cached_model = cached_entry.get("model", "gemini-2.5-flash")
+                cached_model = cached_entry.get("model", settings.DEFAULT_MODEL)
 
                 # Find model_id in database for telemetry
                 res = await db.execute(select(ModelRegistry.id).where(ModelRegistry.name == cached_model))
@@ -103,6 +109,7 @@ async def stream_chat_endpoint(
                     cache_hit=True,
                     is_fallback=False
                 )
+                cache_log.conversation_id = await PostgresMemoryStore.archive(db, user_id, request.session_id, request.query, cached_response)
                 db.add(cache_log)
                 await db.flush()
                 db.add(RoutingOutcome(log_id=cache_log.id, success=True))
@@ -128,7 +135,7 @@ async def stream_chat_endpoint(
         except Exception as e:
             logger.warning(f"SemanticCache check error: {type(e).__name__}. Falling through to live routing.")
 
-    model_name = "gemini-2.5-flash"
+    model_name = settings.DEFAULT_MODEL
     provider = "google"
     
     # 0. Check for Manual Model Selection
@@ -218,7 +225,7 @@ async def stream_chat_endpoint(
             # Fallback if no models in DB or selection fails
             if request.image:
                 raise HTTPException(503, "No vision model available.") from e
-            model_name = "gemini-2.5-flash"
+            model_name = settings.DEFAULT_MODEL
             provider = "google"
 
     # Save Routing Log
@@ -331,6 +338,8 @@ async def stream_chat_endpoint(
                                 estimated_cost += (inputs * billed.input_rate + outputs * billed.output_rate) / 1000
                     log = await telemetry_db.get(RoutingLog, routing_log_id)
                     if log:
+                        if success:
+                            log.conversation_id = await PostgresMemoryStore.archive(telemetry_db, user_id, request.session_id, request.query, "".join(collected_response_parts))
                         log.total_tokens = total_tokens
                         log.latency_ms = latency_ms
                         log.estimated_cost = estimated_cost

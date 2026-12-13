@@ -6,6 +6,7 @@ from typing import Optional
 class Settings(BaseSettings):
     # App Config
     APP_NAME: str = "Adaptive Chat AI"
+    DEFAULT_MODEL: str = "gemini-2.5-flash"
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = False
     ENVIRONMENT: str = "development"

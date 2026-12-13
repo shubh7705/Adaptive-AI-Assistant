@@ -66,3 +66,14 @@ async def test_write_guards(client):
     assert response.status_code == 403
     response = await client.post("/api/v1/chat/stream", json={"api_key": "sensitive-example"})
     assert response.status_code == 422 and "sensitive-example" not in response.text
+
+
+async def test_archive_is_owner_scoped():
+    from app.memory.postgres_store import PostgresMemoryStore
+    from app.database.session import AsyncSessionLocal
+    async with AsyncSessionLocal() as db:
+        await PostgresMemoryStore.archive(db, "one", "same", "hello", "world")
+        assert await PostgresMemoryStore.recent(db, "two", "same") == []
+        history = await PostgresMemoryStore.recent(db, "one", "same")
+        assert [item["content"] for item in history] == ["hello", "world"]
+        await db.rollback()

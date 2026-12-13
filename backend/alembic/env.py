@@ -19,7 +19,7 @@ import app.models.analytics  # noqa: F401 - register metadata
 config = context.config
 
 # Dynamically set the database URL to match the app's configuration
-config.set_main_option("sqlalchemy.url", db_url)
+config.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

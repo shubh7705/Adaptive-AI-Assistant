@@ -126,12 +126,7 @@ async def test_preload_failure_allows_startup_and_retry(app, monkeypatch):
     def unavailable(self):
         raise RuntimeError("embedding unavailable")
     monkeypatch.setattr(IntentAgent, "_initialize_chroma", unavailable)
-    # Startup normally seeds the configured DB. Use an isolated engine for this test.
-    from app import main
-    from app.database import session
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    monkeypatch.setattr(main, "engine", engine)
-    monkeypatch.setattr(session, "AsyncSessionLocal", async_sessionmaker(engine, expire_on_commit=False))
     try:
         async with app.router.lifespan_context(app):
             assert IntentAgent._instance is None

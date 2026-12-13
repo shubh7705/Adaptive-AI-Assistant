@@ -8,7 +8,7 @@ class PromptOptimizationAgent:
     Agent responsible for rewriting and optimizing user prompts before sending
     them to the heavier LLMs. This helps maximize generation quality.
     """
-    def __init__(self, model_name: str = "gemini-2.5-flash"):
+    def __init__(self, model_name: str = settings.DEFAULT_MODEL):
         api_key = settings.GOOGLE_API_KEY
         if not api_key:
             raise ValueError("GOOGLE_API_KEY is not set in configuration")
